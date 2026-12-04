@@ -1,0 +1,31 @@
+# Cambios
+
+## 1.5.0
+- Control **Tamaño %** (0–200 %, botón 100 %) para burbujas y SFX: escala forma, colas, texto, bordes y sombra.
+- **Origen de la cola** personalizable con un punto verde arrastrable (opción avanzada de cada cola).
+- Versión y créditos en la interfaz; licencia GPL-3.0.
+
+## 1.4.0
+- **Ctrl+S** guarda junto a la imagen base (mismo nombre y formato) con confirmación, o **Guardar copia…** en la misma carpeta.
+- **Ctrl+Mayús+S** guardar como, recordando la última carpeta. El proyecto pasa a **Ctrl+Alt+S**.
+- Miniatura **«Arrastrar a carpeta»** para soltar el resultado directamente en el Explorador.
+
+## 1.3.0
+- Control **Variación** en nube, picos, ondulada y eléctrica: cada lóbulo, pico u onda es distinto.
+- Transparencias sin solapes: cuerpo, colas, conectores e hijas se rellenan como una sola forma.
+- Nueva cola **línea a mano**.
+- **Copiar al portapapeles** al exportar.
+- Onomatopeyas con estilo según su significado y miniaturas reales; nuevos estilos y colores de SFX.
+
+## 1.2.0
+- Colección de **843 onomatopeyas japonesas** (romaji) en 27 categorías, con buscador.
+- Selector de **kaomojis** por categoría.
+
+## 1.1.0
+- **Biblioteca** de estilos (formas × temas) y generador **aleatorio**.
+- **Burbujas padre e hijas** con capas anidadas.
+- **Estilo por palabra** y emojis en el texto.
+- Paneles redimensionables, secciones plegables y menú de **Fuentes** en la barra superior.
+
+## 1.0.0
+- Primera versión: formas con personalidad, colas arrastrables, texto ajustado a la forma con rotación independiente, SFX, conectores, Google Fonts, detección de burbujas en la imagen base y exportación con transparencia.

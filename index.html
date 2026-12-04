@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SpeechBubbleTool v1.5.0 · Hiroto</title>
+<meta name="description" content="Editor web de burbujas de diálogo, cuadros de texto y SFX con personalidad para manga y fanfic.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="logo">💬</span> SpeechBubble<b>Tool</b></div>
+  <div class="tb-group">
+    <button id="btnNew" title="Documento nuevo">✨ Nuevo</button>
+    <button id="btnImg" title="Importar imagen base (también puedes arrastrarla o pegarla con Ctrl+V)">🖼️ Imagen base</button>
+    <button id="btnOpen" title="Abrir proyecto (.sbt.json)">📂 Abrir</button>
+    <button id="btnSave" title="Guardar proyecto editable .sbt.json (Ctrl+Alt+S)">🗂️ Proyecto</button>
+  </div>
+  <div class="tb-group">
+    <button id="btnUndo" class="icon" title="Deshacer (Ctrl+Z)">↶</button>
+    <button id="btnRedo" class="icon" title="Rehacer (Ctrl+Y)">↷</button>
+  </div>
+  <div class="tb-group">
+    <button id="btnDetect" class="mode" title="Clic dentro de una burbuja que ya venga en la imagen base">🎯 Detectar</button>
+    <label class="tol" title="Tolerancia de color para la detección">tol <input id="detTol" type="range" min="4" max="120" value="40"><span id="detTolV">40</span></label>
+    <button id="btnConnect" class="mode" title="Selecciona la burbuja padre y luego haz clic en la que será su hija">🔗 Unir</button>
+  </div>
+  <div class="tb-group">
+    <div class="pop-wrap">
+      <button id="btnFonts" title="Añadir y gestionar fuentes">🔤 Fuentes ▾</button>
+      <div id="fontsPop" class="popover"></div>
+    </div>
+  </div>
+  <div class="tb-group">
+    <button id="btnFit" class="icon" title="Ajustar a la ventana">⤢</button>
+    <button id="btn100" class="icon" title="Tamaño real">1:1</button>
+  </div>
+  <div class="spacer"></div>
+  <div id="dragOut" draggable="true" title="Arrastra esta miniatura a una carpeta del Explorador de archivos para guardar ahí el resultado (imagen base + burbujas, o solo burbujas si no hay base)">
+    <canvas id="dragThumb" width="72" height="44"></canvas><span>Arrastrar<br>a carpeta</span>
+  </div>
+  <button id="btnQuick" title="Guardar junto a la imagen base con el mismo nombre (Ctrl+S) · Guardar como: Ctrl+Mayús+S">💾 Guardar</button>
+  <button id="btnExport" class="primary">⬇ Exportar</button>
+</header>
+
+<div id="main">
+  <aside id="left">
+    <div class="left-actions">
+      <button id="btnLibrary" class="wide accent2">📚 Biblioteca completa</button>
+      <button id="btnOno" class="wide" title="Onomatopeyas japonesas de manga (romaji)">🇯🇵 Onomatopeyas japonesas</button>
+      <div class="two">
+        <button id="btnRandB" title="Generar una burbuja con opciones al azar">🎲 Burbuja</button>
+        <button id="btnRandS" title="Generar un SFX con opciones al azar">🎲 SFX</button>
+      </div>
+    </div>
+    <div id="gallery"></div>
+    <div class="app-foot">
+      <b>SpeechBubbleTool</b> <span id="appVer">v1.5.0</span><br>
+      por <b class="hiroto">Hiroto</b> · creada con Claude<br>
+      <a href="https://github.com/H-cf/SpeechBubbleTool" target="_blank" rel="noopener">GitHub</a> · GPL-3.0
+    </div>
+  </aside>
+  <div class="splitter v" data-split="left"></div>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hint"></div>
+    <div id="zoomInfo"></div>
+    <div id="toast"></div>
+  </div>
+  <div class="splitter v" data-split="right"></div>
+  <aside id="right">
+    <div id="props"></div>
+    <div class="splitter h" data-split="layers"></div>
+    <div id="layersWrap">
+      <div class="layers-head">
+        <span class="sec-title">🗂️ Capas</span>
+        <div class="layer-actions">
+          <button data-z="top" class="icon sm" title="Al frente">⤒</button>
+          <button data-z="up" class="icon sm" title="Subir">↑</button>
+          <button data-z="down" class="icon sm" title="Bajar">↓</button>
+          <button data-z="bottom" class="icon sm" title="Al fondo">⤓</button>
+        </div>
+      </div>
+      <div id="layers"></div>
+    </div>
+  </aside>
+</div>
+
+<dialog id="libDlg">
+  <div class="lib">
+    <div class="lib-side">
+      <h3>📚 Biblioteca</h3>
+      <div class="lib-tabs">
+        <button id="libTabStyles" class="on">🎨 Estilos</button>
+        <button id="libTabOno">🇯🇵 Onomatopeyas</button>
+      </div>
+      <div id="libCats"></div>
+    </div>
+    <div class="lib-main">
+      <div class="lib-top">
+        <input type="text" id="libSearch" placeholder="Buscar: grito, neón, rosa, nube…">
+        <select id="libTheme"></select>
+        <select id="libOnoStyle" title="Estilo con el que se añade la onomatopeya"></select>
+        <span id="libCount" class="muted"></span>
+        <button id="libClose" class="icon">✕</button>
+      </div>
+      <div id="libGrid"></div>
+      <div class="lib-foot muted">Clic: añadir y cerrar · Mayús+clic: añadir varias sin cerrar</div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="exportDlg">
+  <form method="dialog" id="exportForm">
+    <h3>⬇ Exportar PNG</h3>
+    <label class="radio"><input type="radio" name="emode" value="all" checked> Todo (imagen base + burbujas)</label>
+    <label class="radio"><input type="radio" name="emode" value="bubbles"> Solo burbujas: transparente, tamaño del documento</label>
+    <label class="radio"><input type="radio" name="emode" value="selCrop"> Selección recortada a su tamaño</label>
+    <label class="radio"><input type="radio" name="emode" value="selCanvas"> Selección en su posición sobre lienzo transparente</label>
+    <div class="erow" id="eCanvasRow">
+      Lienzo <input type="number" id="eW" min="16" max="16384"> × <input type="number" id="eH" min="16" max="16384"> px
+      <button type="button" id="eDocSize" title="Usar tamaño del documento">= doc</button>
+    </div>
+    <div class="erow" id="eScaleRow">Escala
+      <select id="eScale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
+    </div>
+    <div class="erow">Nombre <input type="text" id="eName" value="burbujas"></div>
+    <p class="note" id="eNote"></p>
+    <div class="dlg-btns">
+      <button value="cancel">Cancelar</button>
+      <button id="eCopy" type="button" title="Copiar la imagen al portapapeles para pegarla en otra app (Ctrl+V)">📋 Copiar al portapapeles</button>
+      <button id="eGo" value="ok" class="primary">💾 Guardar PNG</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="qsDlg">
+  <h3>💾 Guardar</h3>
+  <p id="qsText"></p>
+  <p class="note" id="qsNote"></p>
+  <div class="dlg-btns">
+    <button id="qsCancel" type="button">Cancelar</button>
+    <button id="qsCopy" type="button">Guardar copia…</button>
+    <button id="qsOver" type="button" class="primary">Sobrescribir</button>
+  </div>
+</dialog>
+
+<div id="emojiPop" class="popover emoji-pop"></div>
+<div id="kaoPop" class="popover kao-pop"></div>
+
+<input type="file" id="fileImg" accept="image/*" hidden>
+<input type="file" id="fileProj" accept=".json,.sbt.json,application/json" hidden>
+
+<script src="js/util.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/text.js"></script>
+<script src="js/fonts.js"></script>
+<script src="js/presets.js"></script>
+<script src="js/render.js"></script>
+<script src="js/detect.js"></script>
+<script src="js/jpdata.js"></script>
+<script src="js/richtext.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
