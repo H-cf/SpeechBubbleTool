@@ -5,7 +5,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 
 *A browser-based editor for manga/comic speech bubbles, captions and sound effects. Spanish UI. Everything runs locally in your browser.*
 
-[![Versión](https://img.shields.io/badge/versión-1.5.0-ff7a59)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-1.6.0-ff7a59)](CHANGELOG.md)
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 [![Pruébala en línea](https://img.shields.io/badge/▶-Abrir%20en%20el%20navegador-9b5bff)](https://h-cf.github.io/SpeechBubbleTool/)
 
@@ -22,6 +22,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 - **Estilo por palabra**: color, negrita, cursiva o tamaño en una sola palabra. **Emojis** y **~270 kaomojis** por categoría.
 - **Colas** arrastrables: punta, línea a mano, zigzag o burbujitas, con curva y origen personalizable.
 - **Burbujas padre e hijas**: se fusionan en un solo contorno y las hijas siguen al padre al moverlo o rotarlo.
+- **Lazo ✏️**: dibuja a mano (o por puntos) la zona interior de un cuadro o burbuja de la imagen y el texto se ajusta a esa forma, con fondo siempre transparente.
 - **Detecta burbujas que ya vienen en la imagen** (por ejemplo, generadas con IA): borra su interior y ajusta tu texto a su borde.
 - **Google Fonts** escribiendo solo el nombre o pegando la URL.
 - **Exportación** a PNG con transparencia: todo, solo las burbujas o solo la selección (recortada o en su posición sobre un lienzo de 2432×1664 u otro tamaño), al **portapapeles**, con **Ctrl+S** junto a la imagen base o **arrastrando la miniatura** a una carpeta.
@@ -105,7 +106,12 @@ Selecciona la burbuja **padre** → **🔗 Unir** → haz clic en cada burbuja *
 
 ![Detección](docs/img/09-deteccion.png)
 
-### 8. Guardar y exportar
+### 8. Zona de texto con lazo
+**✏️ Lazo** → **arrastra** para dibujar a mano alzada, o haz **clic punto a punto** (cierra con clic en el primer punto, doble clic o **Enter**; **Retroceso** borra el último punto; **Esc** cancela). Se crea una zona **transparente y sin borde** con la forma que dibujaste: sirve para colocar texto dentro de un cuadro o burbuja que ya está en la imagen, aunque la detección automática no lo encuentre. Conserva todos los controles de texto (fuente, estilo por palabra, tamaño, rotación del texto, alineación…). En el editor se marca con una línea discontinua morada que no sale al exportar.
+
+![Lazo](docs/img/10-lazo.png)
+
+### 9. Guardar y exportar
 
 - **Ctrl+S / 💾 Guardar**: guarda sobre la imagen base (mismo nombre y formato, en su carpeta), con confirmación. **Guardar copia…** abre el diálogo en esa misma carpeta.
 - **Ctrl+Mayús+S**: guardar como. El navegador recuerda la última carpeta.
@@ -168,4 +174,4 @@ Las fuentes se cargan desde [Google Fonts](https://fonts.google.com) y tienen su
 
 ---
 
-<p align="center"><sub>SpeechBubbleTool v1.5.0 · compartida por <b>Hiroto</b></sub></p>
+<p align="center"><sub>SpeechBubbleTool v1.6.0 · compartida por <b>Hiroto</b></sub></p>

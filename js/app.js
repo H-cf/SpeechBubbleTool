@@ -183,6 +183,16 @@
   }
 
   function drawOverlay() {
+    // las zonas de lazo son invisibles al exportar: aquí se marcan con una línea discontinua
+    ctx.save();
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+    state.doc.objects.forEach(o => {
+      if (!o.lasso || o.hidden || o.id === state.sel) return;
+      const pts = S.body(o).map(q => toScreen(U.toWorld(o, q)));
+      ctx.strokeStyle = 'rgba(180,140,255,.75)'; ctx.stroke(U.pathFrom(pts));
+    });
+    ctx.restore();
+    drawLassoPreview();
     const hv = state.hover && state.hover !== state.sel ? getObj(state.hover) : null;
     if (hv) {
       ctx.save(); ctx.strokeStyle = 'rgba(108,195,255,.55)'; ctx.setLineDash([4, 4]);
@@ -203,6 +213,7 @@
     }
     ctx.strokeStyle = '#ff7a59'; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
     ctx.stroke(U.pathFrom(outlineOf(o)));
+    if (o.lasso) { ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 1.5; ctx.stroke(U.pathFrom(S.body(o).map(q => toScreen(U.toWorld(o, q))))); ctx.lineWidth = 1; }
     ctx.setLineDash([]);
     if (o.kind === 'bubble') {
       const body = S.body(o);
@@ -272,6 +283,7 @@
     if (e.button === 1 || e.button === 2 || state.spaceDown) { state.drag = { type: 'pan', sp, v: { ...state.view } }; return; }
     if (state.mode === 'detect') { doDetect(p); return; }
     if (state.mode === 'connect') { doConnect(p); return; }
+    if (state.mode === 'lasso') { lassoDown(sp, p); return; }
     const h = hitHandle(sp);
     const o = sel();
     if (h) { state.drag = { type: h.type, i: h.i, id: o.id, start: p, orig: U.clone(o), rel: captureRel(o) }; return; }
@@ -288,6 +300,7 @@
   canvas.addEventListener('pointermove', e => {
     const sp = evPt(e), p = toDoc(sp);
     const d = state.drag;
+    if (state.mode === 'lasso' && !d) { lassoMove(sp, p); canvas.style.cursor = 'crosshair'; return; }
     if (!d) {
       const hv = state.mode !== 'detect' ? hitObj(p) : null;
       const nid = hv ? hv.id : null;
@@ -368,6 +381,7 @@
   });
 
   function endDrag() {
+    if (state.mode === 'lasso' && !state.drag) { lassoUp(); return; }
     if (state.drag && state.drag.type !== 'pan') commit();
     state.drag = null;
   }
@@ -375,6 +389,7 @@
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('dblclick', e => {
+    if (state.mode === 'lasso') { finishLasso(); return; }
     const o = hitObj(toDoc(evPt(e)));
     if (o && o.kind !== 'connector') { select(o.id); focusEditor(true); }
   });
@@ -415,6 +430,8 @@
     state.mode = force ? m : (state.mode === m ? 'select' : m);
     $('btnDetect').classList.toggle('active', state.mode === 'detect');
     $('btnConnect').classList.toggle('active', state.mode === 'connect');
+    $('btnLasso').classList.toggle('active', state.mode === 'lasso');
+    if (state.mode !== 'lasso') state.lasso = null;
     updateHint();
     requestRender();
   }
@@ -429,7 +446,102 @@
         ? 'Padre seleccionado: haz clic en las burbujas que serán sus hijas · Esc para terminar'
         : 'Haz clic en la burbuja PADRE (la que conserva la cola)';
       hint.style.display = 'block';
+    } else if (state.mode === 'lasso') {
+      const L = state.lasso;
+      hint.textContent = L && L.poly
+        ? `Lazo por puntos: ${L.pts.length} punto(s) · clic para añadir · clic en el primer punto, doble clic o Enter para cerrar · Retroceso borra el último · Esc cancela`
+        : 'Lazo: ARRASTRA para dibujar a mano alzada, o haz CLIC punto a punto · Esc para salir';
+      hint.style.display = 'block';
     } else hint.style.display = 'none';
+  }
+
+  /* ---------------- lazo: zona de texto transparente ---------------- */
+  function lassoDown(sp, p) {
+    const L = state.lasso;
+    if (!L) { state.lasso = { pts: [p], down: true, start: sp, moved: false, poly: false, cursor: p }; requestRender(); return; }
+    if (L.poly) {
+      const f = toScreen(L.pts[0]);
+      if (L.pts.length >= 3 && Math.hypot(f.x - sp.x, f.y - sp.y) < 10) { finishLasso(); return; }
+      L.pts.push(p); L.down = true;
+      updateHint(); requestRender();
+    }
+  }
+  function lassoMove(sp, p) {
+    const L = state.lasso;
+    if (!L) return;
+    L.cursor = p;
+    if (L.down && !L.poly && (L.moved || Math.hypot(sp.x - L.start.x, sp.y - L.start.y) > 4)) {
+      L.moved = true;
+      const last = L.pts[L.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) * state.view.z > 2.5) L.pts.push(p);
+    }
+    requestRender();
+  }
+  function lassoUp() {
+    const L = state.lasso;
+    if (!L || !L.down) return;
+    L.down = false;
+    if (L.moved && !L.poly) finishLasso();
+    else if (!L.poly) { L.poly = true; updateHint(); }
+  }
+  function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x * pts[i].y - pts[i].x * pts[j].y); return a / 2; }
+  function polyCentroid(pts) {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const f = pts[j].x * pts[i].y - pts[i].x * pts[j].y;
+      a += f; cx += (pts[j].x + pts[i].x) * f; cy += (pts[j].y + pts[i].y) * f;
+    }
+    return a ? { x: cx / (3 * a), y: cy / (3 * a) } : null;
+  }
+  function finishLasso() {
+    const L = state.lasso;
+    if (!L) return;
+    let pts = L.pts.slice();
+    // quitar puntos repetidos al cerrar con doble clic
+    pts = pts.filter((q, i) => i === 0 || Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) > 0.5);
+    state.lasso = null;
+    if (pts.length < 3 || Math.abs(polyArea(pts)) < 400) {
+      toast('La zona es demasiado pequeña: dibuja un área más grande.', true);
+      state.lasso = null; updateHint(); requestRender(); return;
+    }
+    const bb = U.bounds(pts);
+    const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+    const norm = pts.map(q => ({ x: (q.x - cx) / bb.w, y: (q.y - cy) / bb.h }));
+    const o = P.makeCustom(norm, '#ffffff', cx, cy, Math.round(bb.w), Math.round(bb.h));
+    o.detected = false;
+    o.lasso = true;
+    Object.assign(o.style, { fillOpacity: 0, strokeStyle: 'none', strokeWidth: 0, bleed: 0, shadow: false });
+    const last = lastDetectedStyle();
+    if (last) Object.assign(o.text, last);
+    const c = polyCentroid(pts);
+    if (c && U.pointInPoly(c, pts)) { o.text.ox = Math.round(c.x - cx); o.text.oy = Math.round(c.y - cy); }
+    state.doc.objects.push(o);
+    commit();
+    setMode('select', true);
+    select(o.id);
+    toast('Zona de texto creada (fondo transparente). Escribe el texto a la derecha.');
+    focusEditor(true);
+  }
+  function drawLassoPreview() {
+    const L = state.lasso;
+    if (!L || !L.pts.length) return;
+    const pts = L.pts.map(toScreen);
+    const cur = toScreen(L.cursor || L.pts[L.pts.length - 1]);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    pts.slice(1).forEach(q => ctx.lineTo(q.x, q.y));
+    if (L.poly) ctx.lineTo(cur.x, cur.y);
+    ctx.fillStyle = 'rgba(180,140,255,.12)';
+    ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#b48cff'; ctx.stroke();
+    ctx.setLineDash([]);
+    if (L.poly) pts.forEach((q, i) => {
+      ctx.beginPath(); ctx.arc(q.x, q.y, i === 0 ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = i === 0 ? '#57d38c' : '#b48cff'; ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.stroke();
+    });
+    ctx.restore();
   }
 
   function getBaseData() {
@@ -466,7 +578,7 @@
     focusEditor(true);
   }
   function lastDetectedStyle() {
-    const objs = state.doc.objects.filter(o => o.kind === 'bubble' && o.detected);
+    const objs = state.doc.objects.filter(o => o.kind === 'bubble' && (o.detected || o.lasso));
     const o = objs[objs.length - 1];
     if (!o) return null;
     const t = o.text;
@@ -998,7 +1110,7 @@
     const head = el('div', 'p-head');
     const par = getObj(o.parent);
     const kids = childrenOf(o.id).length;
-    const h3 = el('h3', null, o.detected ? '🎯 Burbuja detectada' : '💬 Burbuja');
+    const h3 = el('h3', null, o.lasso ? '✏️ Zona de texto (lazo)' : o.detected ? '🎯 Burbuja detectada' : '💬 Burbuja');
     if (par) h3.appendChild(el('span', 'badge', 'hija'));
     else if (kids) h3.appendChild(el('span', 'badge', `padre · ${kids}`));
     head.appendChild(h3);
@@ -1021,7 +1133,7 @@
     textCard(box, o, false);
 
     const b = card(box, 'bubble', '💬 Burbuja');
-    if (!o.detected) {
+    if (!o.detected && !o.lasso) {
       ctl(b, o, 'Forma', 'shape', 'select', { rebuild: true, options: [['oval', 'Óvalo'], ['cloud', 'Nube (pensamiento)'], ['burst', 'Picos (grito)'], ['wavy', 'Ondulada (miedo)'], ['electric', 'Eléctrica (radio)'], ['box', 'Caja'], ['dialog', 'Diálogo VN'], ['flash', 'Flash'], ['none', 'Sin burbuja']] });
     }
     const reset = button('0°', () => { const rel = captureRel(o); o.rot = 0; applyRel(o, rel); requestRender(); commit(); syncProps(); });
@@ -1032,7 +1144,8 @@
     wh.append(mkN('w'), mkN('h'));
     b.appendChild(wh);
     sizeRow(b, o);
-    if (o.shape !== 'none') {
+    if (o.lasso) b.appendChild(el('p', 'note', 'Zona dibujada con el lazo: siempre transparente y sin borde. Solo sirve para colocar el texto dentro de la forma; se ve con línea discontinua morada en el editor, pero no al exportar.'));
+    if (o.shape !== 'none' && !o.lasso) {
       ctl(b, o, 'Relleno', 'style.fill', 'color');
       ctl(b, o, 'Opacidad relleno', 'style.fillOpacity', 'range', { min: 0, max: 1, step: 0.01 });
       if (o.detected) {
@@ -1062,7 +1175,7 @@
       if (det.children.length > 1) b.appendChild(det);
     }
 
-    if (o.shape !== 'none') {
+    if (o.shape !== 'none' && !o.lasso) {
       const tb = card(box, 'tails', '↪ Colas y uniones');
       if (par && !(o.tails || []).length) tb.appendChild(el('p', 'note', 'Como burbuja hija no necesita cola, pero puedes añadirle una.'));
       (o.tails || []).forEach((t, i) => {
@@ -1121,7 +1234,7 @@
     ctl(adv, o, 'Espaciado', 'text.letterSpacing', 'range', { min: -10, max: 40, step: 0.5 });
     ctl(adv, o, 'Margen interior', 'text.padding', 'range', { min: 0, max: 0.4, step: 0.005 });
     ctl(adv, o, 'Equilibrar líneas', 'text.balance', 'check');
-    if (o.shape !== 'none') {
+    if (o.shape !== 'none' && !o.lasso) {
       ctl(adv, o, 'Sombra', 'style.shadow', 'check', { rebuild: true });
       if (o.style.shadow) {
         ctl(adv, o, 'Color sombra', 'style.shadowColor', 'color');
@@ -1190,7 +1303,7 @@
     if (o.kind === 'connector') return '🔗 Conector';
     const t = (o.text && o.text.content || '').replace(/\s+/g, ' ').slice(0, 30);
     if (o.kind === 'sfx') return '💥 ' + (t || 'SFX');
-    return (o.detected ? '🎯 ' : '💬 ') + (t || '(vacía)');
+    return (o.lasso ? '✏️ ' : o.detected ? '🎯 ' : '💬 ') + (t || '(vacía)');
   }
   function renderLayers() {
     const L = $('layers');
@@ -1562,6 +1675,11 @@
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); duplicateSel(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { removeSel(); return; }
+    if (state.mode === 'lasso' && state.lasso) {
+      if (e.key === 'Escape') { state.lasso = null; updateHint(); requestRender(); return; }
+      if (e.key === 'Enter') { finishLasso(); return; }
+      if (e.key === 'Backspace' && state.lasso.poly) { e.preventDefault(); state.lasso.pts.pop(); if (!state.lasso.pts.length) state.lasso = null; updateHint(); requestRender(); return; }
+    }
     if (e.key === 'Escape') { if (state.mode !== 'select') setMode('select', true); else select(null); return; }
     const o = sel();
     if (o && o.kind !== 'connector' && e.key.startsWith('Arrow')) {
@@ -1581,6 +1699,7 @@
   $('btnRedo').onclick = redo;
   $('btnDetect').onclick = () => setMode('detect');
   $('btnConnect').onclick = () => setMode('connect');
+  $('btnLasso').onclick = () => setMode('lasso');
   $('btnFit').onclick = fit;
   $('btn100').onclick = zoom100;
   $('detTol').oninput = () => { $('detTolV').textContent = $('detTol').value; };

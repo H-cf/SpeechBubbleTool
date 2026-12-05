@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.6.0
+- Herramienta **✏️ Lazo**: dibuja a mano alzada o por puntos una zona de texto con la forma que quieras, siempre transparente y sin borde, con todos los controles de texto (estilo por palabra, rotación del texto, ajuste a la forma…).
+
 ## 1.5.0
 - Control **Tamaño %** (0–200 %, botón 100 %) para burbujas y SFX: escala forma, colas, texto, bordes y sombra.
 - **Origen de la cola** personalizable con un punto verde arrastrable (opción avanzada de cada cola).

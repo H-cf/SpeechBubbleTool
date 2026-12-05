@@ -34,7 +34,7 @@ SB.render = (() => {
     for (const b of members) {
       const body = S.body(b);
       const st = b.style;
-      if (b.shape !== 'none') {
+      if (b.shape !== 'none' && !b.lasso) {
         items.push({ pts: worldPts(b, body), st, sharp: sharpShape(b) });
         for (const t of b.tails || []) {
           for (const tp of S.tail(b, t, body)) {
