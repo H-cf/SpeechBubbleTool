@@ -5,7 +5,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 
 *A browser-based editor for manga/comic speech bubbles, captions and sound effects. Spanish UI. Everything runs locally in your browser.*
 
-[![Versión](https://img.shields.io/badge/versión-1.6.0-ff7a59)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-1.7.0-ff7a59)](CHANGELOG.md)
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 [![Pruébala en línea](https://img.shields.io/badge/▶-Abrir%20en%20el%20navegador-9b5bff)](https://h-cf.github.io/SpeechBubbleTool/)
 
@@ -18,6 +18,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 - **Burbujas con personalidad**, no óvalos genéricos: habla, pensamiento, grito, explosión, miedo, nervioso, radio/robot, flash manga, narración, cajas a mano y cuadro de diálogo estilo novela visual. Cada forma tiene **irregularidad**, **variación** entre lóbulos/picos/ondas y un botón 🎲 para generar otra versión.
 - **Biblioteca de ~600 estilos** (formas × temas de color, transparencias, bordes, sombras) y **🎲 aleatorio** para burbujas y SFX.
 - **843 onomatopeyas japonesas de manga en romaji** en 27 categorías (golpes, puertas, pasos, lluvia, cigarras, besos, latidos, aura «gogogo», terror…), con su significado y un estilo según lo que expresan. Buscador por romaji o por significado en español.
+- **Tamaño de texto con deslizador** en tres modos: automático (llena la burbuja), fijo, o fijo con **la burbuja adaptándose al texto**; **margen al borde** ajustable y cambio rápido **horizontal ↔ vertical**.
 - **Texto que se ajusta a la forma** de la burbuja, con **rotación independiente**: rotas la burbuja entera o solo el texto dentro de ella.
 - **Estilo por palabra**: color, negrita, cursiva o tamaño en una sola palabra. **Emojis** y **~270 kaomojis** por categoría.
 - **Colas** arrastrables: punta, línea a mano, zigzag o burbujitas, con curva y origen personalizable.
@@ -87,6 +88,13 @@ En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño
 ![Variación](docs/img/08-variacion.png)
 
 ### 4. Texto, estilo por palabra, emojis y kaomojis
+**Tamaño texto** tiene tres modos:
+- **Automático**: el texto llena la burbuja; el deslizador es el tamaño máximo.
+- **Fijo**: el texto mide lo que marques en el deslizador (px).
+- **Fijo: la burbuja se adapta**: la burbuja crece o encoge sola para que el texto quepa (al escribir, al cambiar el tamaño, la fuente o el margen).
+
+**Margen al borde** controla el espacio entre el texto y el contorno. El botón **↕ / ↔** junto a «Ancho × alto» pasa la burbuja de horizontal a vertical y viceversa.
+
 Escribe en el editor del panel derecho. Selecciona una palabra y usa la barra: **B**, *I*, color, tamaño relativo. 😀 abre emojis y **(^‿^)** abre los kaomojis por categoría.
 
 ![Texto y kaomojis](docs/img/04-texto-kaomojis.png)
@@ -108,6 +116,8 @@ Selecciona la burbuja **padre** → **🔗 Unir** → haz clic en cada burbuja *
 
 ### 8. Zona de texto con lazo
 **✏️ Lazo** → **arrastra** para dibujar a mano alzada, o haz **clic punto a punto** (cierra con clic en el primer punto, doble clic o **Enter**; **Retroceso** borra el último punto; **Esc** cancela). Se crea una zona **transparente y sin borde** con la forma que dibujaste: sirve para colocar texto dentro de un cuadro o burbuja que ya está en la imagen, aunque la detección automática no lo encuentre. Conserva todos los controles de texto (fuente, estilo por palabra, tamaño, rotación del texto, alineación…). En el editor se marca con una línea discontinua morada que no sale al exportar.
+
+Para **editar la forma** de una zona ya creada: selecciónala y pulsa **➕ Añadir con lazo** o **➖ Restar con lazo** (o, con ✏️ Lazo activo, empieza a dibujar con **Mayús** para añadir o **Alt** para restar). Para restar, el trazo debe tocar el borde de la zona: un hueco cerrado en el centro no se aplica.
 
 ![Lazo](docs/img/10-lazo.png)
 
@@ -174,4 +184,4 @@ Las fuentes se cargan desde [Google Fonts](https://fonts.google.com) y tienen su
 
 ---
 
-<p align="center"><sub>SpeechBubbleTool v1.6.0 · compartida por <b>Hiroto</b></sub></p>
+<p align="center"><sub>SpeechBubbleTool v1.7.0 · compartida por <b>Hiroto</b></sub></p>

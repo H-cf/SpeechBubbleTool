@@ -150,5 +150,5 @@ SB.detect = (() => {
     return A.slice(0, -1).concat(B.slice(0, -1));
   }
 
-  return { run };
+  return { run, trace, rdpClosed };
 })();

@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.7.0
+- Deslizador de **tamaño de texto** con tres modos: automático, fijo y fijo con la **burbuja que se adapta al texto**.
+- **Margen al borde** visible en la sección de texto.
+- Botón **↕ / ↔** para pasar la burbuja de horizontal a vertical.
+- Las zonas del **lazo** se pueden ampliar (**➕**, Mayús) o recortar (**➖**, Alt) con otro trazo.
+
 ## 1.6.0
 - Herramienta **✏️ Lazo**: dibuja a mano alzada o por puntos una zona de texto con la forma que quieras, siempre transparente y sin borde, con todos los controles de texto (estilo por palabra, rotación del texto, ajuste a la forma…).
 

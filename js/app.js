@@ -283,7 +283,7 @@
     if (e.button === 1 || e.button === 2 || state.spaceDown) { state.drag = { type: 'pan', sp, v: { ...state.view } }; return; }
     if (state.mode === 'detect') { doDetect(p); return; }
     if (state.mode === 'connect') { doConnect(p); return; }
-    if (state.mode === 'lasso') { lassoDown(sp, p); return; }
+    if (state.mode === 'lasso') { lassoDown(sp, p, e); return; }
     const h = hitHandle(sp);
     const o = sel();
     if (h) { state.drag = { type: h.type, i: h.i, id: o.id, start: p, orig: U.clone(o), rel: captureRel(o) }; return; }
@@ -431,7 +431,7 @@
     $('btnDetect').classList.toggle('active', state.mode === 'detect');
     $('btnConnect').classList.toggle('active', state.mode === 'connect');
     $('btnLasso').classList.toggle('active', state.mode === 'lasso');
-    if (state.mode !== 'lasso') state.lasso = null;
+    if (state.mode !== 'lasso') { state.lasso = null; state.lassoEdit = null; }
     updateHint();
     requestRender();
   }
@@ -448,16 +448,22 @@
       hint.style.display = 'block';
     } else if (state.mode === 'lasso') {
       const L = state.lasso;
-      hint.textContent = L && L.poly
+      const E = state.lassoEdit;
+      const pre = E ? (E.op === 'add' ? '➕ AÑADIR a la zona · ' : '➖ RESTAR de la zona · ') : '';
+      hint.textContent = pre + (L && L.poly
         ? `Lazo por puntos: ${L.pts.length} punto(s) · clic para añadir · clic en el primer punto, doble clic o Enter para cerrar · Retroceso borra el último · Esc cancela`
-        : 'Lazo: ARRASTRA para dibujar a mano alzada, o haz CLIC punto a punto · Esc para salir';
+        : 'Lazo: ARRASTRA para dibujar a mano alzada, o haz CLIC punto a punto · Mayús = añadir / Alt = restar a la zona seleccionada · Esc para salir');
       hint.style.display = 'block';
     } else hint.style.display = 'none';
   }
 
   /* ---------------- lazo: zona de texto transparente ---------------- */
-  function lassoDown(sp, p) {
+  function lassoDown(sp, p, e) {
     const L = state.lasso;
+    if (!L && !state.lassoEdit && e && (e.shiftKey || e.altKey) && sel() && sel().lasso) {
+      state.lassoEdit = { id: sel().id, op: e.altKey ? 'sub' : 'add' };
+      updateHint();
+    }
     if (!L) { state.lasso = { pts: [p], down: true, start: sp, moved: false, poly: false, cursor: p }; requestRender(); return; }
     if (L.poly) {
       const f = toScreen(L.pts[0]);
@@ -504,6 +510,16 @@
       toast('La zona es demasiado pequeña: dibuja un área más grande.', true);
       state.lasso = null; updateHint(); requestRender(); return;
     }
+    const E = state.lassoEdit;
+    if (E) {
+      const target = getObj(E.id);
+      state.lassoEdit = null;
+      if (target && combineLasso(target, pts, E.op)) {
+        commit(); setMode('select', true); select(target.id);
+        toast(E.op === 'add' ? 'Zona ampliada.' : 'Zona recortada.');
+      } else { setMode('select', true); }
+      return;
+    }
     const bb = U.bounds(pts);
     const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
     const norm = pts.map(q => ({ x: (q.x - cx) / bb.w, y: (q.y - cy) / bb.h }));
@@ -522,6 +538,64 @@
     toast('Zona de texto creada (fondo transparente). Escribe el texto a la derecha.');
     focusEditor(true);
   }
+  function startLassoEdit(o, op) {
+    setMode('lasso', true);
+    state.lassoEdit = { id: o.id, op };
+    state.sel = o.id;
+    updateHint(); requestRender();
+  }
+  /* Suma o resta dos formas rasterizándolas y volviendo a trazar el contorno */
+  function combineLasso(o, pts, op) {
+    const cur = S.body(o).map(q => U.toWorld(o, q));
+    const bb = U.bounds(op === 'add' ? cur.concat(pts) : cur);
+    const pad = 4, sc = Math.min(2, 1400 / Math.max(bb.w, bb.h, 1));
+    const W = Math.ceil(bb.w * sc) + pad * 2, H = Math.ceil(bb.h * sc) + pad * 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.setTransform(sc, 0, 0, sc, pad - bb.x0 * sc, pad - bb.y0 * sc);
+    g.fillStyle = '#fff';
+    g.fill(U.pathFrom(cur));
+    if (op === 'sub') g.globalCompositeOperation = 'destination-out';
+    g.fill(U.pathFrom(pts));
+    const data = g.getImageData(0, 0, W, H).data;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] > 127 ? 1 : 0;
+    // quedarse con la parte más grande si la zona se divide en varias
+    const lab = new Int32Array(W * H); let best = 0, bestN = 0, n = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || lab[i]) continue;
+      n++; let cnt = 0; const st = [i]; lab[i] = n;
+      while (st.length) {
+        const j = st.pop(); cnt++;
+        const x = j % W;
+        for (const k of [j - 1, j + 1, j - W, j + W]) {
+          if (k < 0 || k >= mask.length || lab[k] || !mask[k]) continue;
+          if ((k === j - 1 && x === 0) || (k === j + 1 && x === W - 1)) continue;
+          lab[k] = n; st.push(k);
+        }
+      }
+      if (cnt > bestN) { bestN = cnt; best = n; }
+    }
+    if (!best || bestN < 50) { toast('La zona quedaría vacía: no se aplicó el cambio.', true); return false; }
+    for (let i = 0; i < mask.length; i++) mask[i] = lab[i] === best ? 1 : 0;
+    const contour = SB.detect.trace(mask, W, H);
+    if (contour.length < 8) { toast('No se pudo calcular la nueva forma.', true); return false; }
+    const simple = SB.detect.rdpClosed(contour, 0.8).map(q => ({ x: (q.x + 0.5 - pad) / sc + bb.x0, y: (q.y + 0.5 - pad) / sc + bb.y0 }));
+    // conservar la posición y la rotación del texto en el mundo
+    const tw = U.toWorld(o, { x: o.text.ox || 0, y: o.text.oy || 0 });
+    const trot = (o.rot || 0) + (o.text.rot || 0);
+    const nb = U.bounds(simple);
+    const cx = (nb.x0 + nb.x1) / 2, cy = (nb.y0 + nb.y1) / 2;
+    o.x = cx; o.y = cy; o.rot = 0; o.w = Math.round(nb.w); o.h = Math.round(nb.h); o.sizePct = 100;
+    o.params.poly = simple.map(q => ({ x: (q.x - cx) / nb.w, y: (q.y - cy) / nb.h }));
+    o.text.ox = Math.round(tw.x - cx); o.text.oy = Math.round(tw.y - cy); o.text.rot = norm(trot);
+    if (!U.pointInPoly({ x: o.text.ox, y: o.text.oy }, S.body(o))) {
+      const c2 = polyCentroid(simple);
+      if (c2 && U.pointInPoly(c2, simple)) { o.text.ox = Math.round(c2.x - cx); o.text.oy = Math.round(c2.y - cy); }
+    }
+    return true;
+  }
+
   function drawLassoPreview() {
     const L = state.lasso;
     if (!L || !L.pts.length) return;
@@ -532,10 +606,12 @@
     ctx.moveTo(pts[0].x, pts[0].y);
     pts.slice(1).forEach(q => ctx.lineTo(q.x, q.y));
     if (L.poly) ctx.lineTo(cur.x, cur.y);
-    ctx.fillStyle = 'rgba(180,140,255,.12)';
+    const E = state.lassoEdit;
+    const col = !E ? '180,140,255' : E.op === 'add' ? '87,211,140' : '255,90,90';
+    ctx.fillStyle = `rgba(${col},.15)`;
     ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#b48cff'; ctx.stroke();
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = `rgb(${col})`; ctx.stroke();
     ctx.setLineDash([]);
     if (L.poly) pts.forEach((q, i) => {
       ctx.beginPath(); ctx.arc(q.x, q.y, i === 0 ? 6 : 3.5, 0, Math.PI * 2);
@@ -898,7 +974,7 @@
 
   function ctl(parent, o, label, path, type, opt = {}) {
     const row = el('div', 'row' + (type === 'check' ? ' chk' : ''));
-    const onCh = () => { if (opt.after) opt.after(); requestRender(); };
+    const onCh = () => { if (opt.after) opt.after(); if (o && o.kind === 'bubble' && path.startsWith('text.') && refit(o)) syncProps(); requestRender(); };
     if (type === 'check') {
       const lb = el('label'); const i = el('input'); i.type = 'checkbox';
       i.checked = !!getPath(o, path);
@@ -957,7 +1033,7 @@
     if (!names.includes(o.text.font)) names.unshift(o.text.font);
     names.forEach(n => { const op = el('option', null, n); op.value = n; op.style.fontFamily = `"${n}"`; s.appendChild(op); });
     s.value = o.text.font;
-    s.onchange = () => { o.text.font = s.value; SB.fonts.ensure(s.value); T.clearCaches(); refreshRTE(); requestRender(); commit(); };
+    s.onchange = () => { o.text.font = s.value; SB.fonts.ensure(s.value); T.clearCaches(); refreshRTE(); refit(o); requestRender(); syncProps(); commit(); };
     row.appendChild(s);
     const more = button('＋', e => { e.stopPropagation(); buildFontsPop(); $('fontsPop').classList.add('open'); });
     more.title = 'Añadir fuentes (menú 🔤 Fuentes)';
@@ -1031,9 +1107,33 @@
     b3.appendChild(el('p', 'note', '<b>Burbujas hijas:</b> selecciona la burbuja padre, pulsa 🔗 Unir y haz clic en las demás. Las hijas pierden la cola, se fusionan con el padre y lo siguen al moverlo o rotarlo.<br><br><b>Estilo por palabra:</b> selecciona una palabra en el editor de texto y cambia su color, negrita, cursiva o tamaño desde la barra.<br><br><b>Divisores:</b> arrastra los bordes entre paneles para redimensionarlos.'));
   }
 
+  /* ---------- la burbuja se adapta al texto ---------- */
+  const canFit = o => o.kind === 'bubble' && !o.lasso && !o.detected && o.shape !== 'custom';
+  function fitBubbleToText(o) {
+    const t = o.text;
+    if (!canFit(o) || !t || !t.content || !t.content.trim()) return false;
+    const w0 = o.w, h0 = o.h;
+    const fits = k => { const tmp = { ...o, w: w0 * k, h: h0 * k }; const lay = T.layout(tmp, S.body(tmp)); return lay && !lay.overflow; };
+    let lo = 0.02, hi = 1, guard = 0;
+    while (!fits(hi) && guard++ < 12) { lo = hi; hi *= 1.6; }
+    if (!fits(hi)) return false;
+    for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    const w = Math.max(40, Math.round(w0 * hi)), h = Math.max(40, Math.round(h0 * hi));
+    if (w === o.w && h === o.h) return false;
+    o.w = w; o.h = h;
+    return true;
+  }
+  function refit(o) { return !!(o && o.kind === 'bubble' && o.text && o.text.fit === 'grow' && fitBubbleToText(o)); }
+  function swapOrientation(o) {
+    if (o.kind !== 'bubble' || o.shape === 'custom') return;
+    const w = o.w; o.w = o.h; o.h = w;
+    refit(o);
+  }
+
   function textCard(box, o, isSfx) {
     const b = card(box, isSfx ? 'sfxtext' : 'text', '✏️ Texto');
     rteCur = SB.rte.create(o, final => {
+      if (refit(o)) syncProps();
       requestRender();
       clearTimeout(textCard._t); textCard._t = setTimeout(renderLayers, 250);
       if (final) commit();
@@ -1042,8 +1142,42 @@
     b.appendChild(el('p', 'note', 'Selecciona una palabra para darle su propio color, negrita, cursiva o tamaño.'));
     fontSelect(b, o);
     if (!isSfx) {
-      ctl(b, o, 'Ajuste auto.', 'text.auto', 'check', { rebuild: true });
-      ctl(b, o, o.text.auto !== false ? 'Tamaño máx.' : 'Tamaño', 'text.size', 'range', { min: 8, max: 240 });
+      const t = o.text;
+      const mode = t.fit || (t.auto !== false ? 'auto' : 'fixed');
+      const canGrow = canFit(o);
+      const opts = [['auto', 'Automático: llena la burbuja'], ['fixed', 'Fijo']];
+      if (canGrow) opts.push(['grow', 'Fijo: la burbuja se adapta']);
+      const mrow = el('div', 'row');
+      mrow.appendChild(el('label', 'lbl', 'Tamaño texto'));
+      const ms = el('select');
+      opts.forEach(([v, tx]) => { const op = el('option', null, tx); op.value = v; ms.appendChild(op); });
+      ms.value = mode === 'grow' && !canGrow ? 'fixed' : mode;
+      ms.onchange = () => {
+        t.fit = ms.value; t.auto = ms.value === 'auto';
+        if (ms.value !== 'auto' && t.auto === false) {
+          // al pasar a fijo, partir del tamaño que se ve ahora
+          const lay = T.layout({ ...o, text: { ...t, auto: true } }, S.body(o));
+          if (lay && lay.size && mode === 'auto') t.size = lay.size;
+        }
+        refit(o); requestRender(); commit(); buildProps();
+      };
+      mrow.appendChild(ms);
+      b.appendChild(mrow);
+      // deslizador de tamaño (px): en modo automático es el tope máximo
+      const srow = el('div', 'row');
+      srow.appendChild(el('label', 'lbl', mode === 'auto' ? 'Tope (px)' : 'Tamaño (px)'));
+      const si = el('input'); si.type = 'range'; si.min = 6; si.max = 300; si.step = 1;
+      const sv = el('input'); sv.type = 'number'; sv.min = 6; sv.max = 600; sv.style.width = '58px';
+      const supd = () => { si.value = t.size; if (document.activeElement !== sv) sv.value = Math.round(t.size); };
+      supd(); live.push(supd);
+      const setSize = v => { t.size = U.clamp(+v || 6, 6, 600); refit(o); supd(); requestRender(); syncProps(); };
+      si.oninput = () => setSize(si.value); si.onchange = () => commit();
+      sv.oninput = () => { if (sv.value) setSize(sv.value); }; sv.onchange = () => commit();
+      srow.append(si, sv);
+      b.appendChild(srow);
+      if (mode === 'grow') b.appendChild(el('p', 'note', 'La burbuja crece o encoge para que el texto quepa con este tamaño y el margen elegido.'));
+      else if (!canGrow && o.kind === 'bubble' && (o.lasso || o.detected)) b.appendChild(el('p', 'note', 'Esta zona tiene forma fija: el texto se ajusta dentro de ella.'));
+      ctl(b, o, 'Margen al borde', 'text.padding', 'range', { min: 0, max: 0.4, step: 0.005, fmt: x => Math.round(x * 100) + '%' });
       ctl(b, o, 'Color base', 'text.color', 'color', { after: refreshRTE });
     } else {
       ctl(b, o, 'Tamaño', 'text.size', 'range', { min: 20, max: 600 });
@@ -1051,7 +1185,7 @@
     const flags = el('div', 'row chk');
     [['Negrita', 'bold'], ['Cursiva', 'italic'], ['MAYÚS', 'upper']].forEach(([lab, k]) => {
       const lb = el('label'); const i = el('input'); i.type = 'checkbox'; i.checked = !!o.text[k];
-      i.onchange = () => { o.text[k] = i.checked; refreshRTE(); requestRender(); commit(); };
+      i.onchange = () => { o.text[k] = i.checked; refreshRTE(); refit(o); requestRender(); syncProps(); commit(); };
       lb.append(i, document.createTextNode(lab)); flags.appendChild(lb);
     });
     b.appendChild(flags);
@@ -1142,8 +1276,22 @@
     wh.appendChild(el('label', 'lbl', 'Ancho × alto'));
     const mkN = k => { const i = el('input'); i.type = 'number'; i.min = 20; const u = () => { if (document.activeElement !== i) i.value = Math.round(o[k]); }; u(); live.push(u); i.oninput = () => { if (i.value) { o[k] = Math.max(20, +i.value); requestRender(); } }; i.onchange = commit; return i; };
     wh.append(mkN('w'), mkN('h'));
+    if (o.shape !== 'custom') {
+      const ob = button(o.h > o.w ? '↔' : '↕', () => { swapOrientation(o); requestRender(); commit(); buildProps(); });
+      ob.title = o.h > o.w ? 'Pasar a horizontal (intercambia ancho y alto)' : 'Pasar a vertical (intercambia ancho y alto)';
+      wh.appendChild(ob);
+    }
     b.appendChild(wh);
     sizeRow(b, o);
+    if (o.lasso) {
+      const lr = el('div', 'btnrow');
+      const addB = button('➕ Añadir con lazo', () => startLassoEdit(o, 'add'), 'small');
+      addB.title = 'Dibuja otra zona que se suma a esta (atajo: Mayús al empezar a dibujar con ✏️ Lazo)';
+      const subB = button('➖ Restar con lazo', () => startLassoEdit(o, 'sub'), 'small');
+      subB.title = 'Dibuja una zona que se recorta de esta (atajo: Alt al empezar a dibujar con ✏️ Lazo)';
+      lr.append(addB, subB);
+      b.appendChild(lr);
+    }
     if (o.lasso) b.appendChild(el('p', 'note', 'Zona dibujada con el lazo: siempre transparente y sin borde. Solo sirve para colocar el texto dentro de la forma; se ve con línea discontinua morada en el editor, pero no al exportar.'));
     if (o.shape !== 'none' && !o.lasso) {
       ctl(b, o, 'Relleno', 'style.fill', 'color');
@@ -1232,7 +1380,6 @@
     ctl(adv, o, 'Grosor contorno', 'text.strokeWidth', 'range', { min: 0, max: 20, step: 0.5 });
     ctl(adv, o, 'Interlineado', 'text.lineHeight', 'range', { min: 0.7, max: 2, step: 0.01 });
     ctl(adv, o, 'Espaciado', 'text.letterSpacing', 'range', { min: -10, max: 40, step: 0.5 });
-    ctl(adv, o, 'Margen interior', 'text.padding', 'range', { min: 0, max: 0.4, step: 0.005 });
     ctl(adv, o, 'Equilibrar líneas', 'text.balance', 'check');
     if (o.shape !== 'none' && !o.lasso) {
       ctl(adv, o, 'Sombra', 'style.shadow', 'check', { rebuild: true });
