@@ -1,6 +1,6 @@
 /* SpeechBubbleTool — utilidades generales */
 window.SB = window.SB || {};
-SB.VERSION = '1.7.0';
+SB.VERSION = '1.8.0';
 
 SB.util = (() => {
   const DEG = Math.PI / 180;

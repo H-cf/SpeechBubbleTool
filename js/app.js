@@ -330,6 +330,8 @@
         let w = Math.max(30, Math.abs(lp.x) * 2), h = Math.max(30, Math.abs(lp.y) * 2);
         if (e.shiftKey) { const k = Math.max(w / O.w, h / O.h); w = O.w * k; h = O.h * k; }
         o.w = Math.round(w); o.h = Math.round(h);
+        // con «la burbuja se adapta», agrandar la burbuja agranda el texto
+        if (o.text && o.text.fit === 'grow' && canFit(o)) o.text.size = Math.max(6, Math.round(O.text.size * Math.min(o.w / O.w, o.h / O.h)));
         break;
       }
       case 'rot':
@@ -382,6 +384,7 @@
 
   function endDrag() {
     if (state.mode === 'lasso' && !state.drag) { lassoUp(); return; }
+    if (state.drag && state.drag.type === 'resize') { const o = getObj(state.drag.id); if (o && refit(o)) { requestRender(); syncProps(); } }
     if (state.drag && state.drag.type !== 'pan') commit();
     state.drag = null;
   }
@@ -992,18 +995,26 @@
       row.appendChild(i);
     } else if (type === 'range') {
       i = el('input'); i.type = 'range'; i.min = opt.min; i.max = opt.max; i.step = opt.step || 1;
-      const v = el('span', 'val');
-      const fmt = x => opt.fmt ? opt.fmt(x) : (Math.round(x * 100) / 100);
-      const upd = () => { const x = getPath(o, path) ?? 0; i.value = x; v.textContent = fmt(+x); };
+      const mul = opt.mul || 1;
+      const nb = numBox(opt.unit, (opt.step || 1) * mul);
+      const show = x => Math.round(x * mul * 100) / 100;
+      const upd = () => { const x = getPath(o, path) ?? 0; i.value = x; if (document.activeElement !== nb.input) nb.input.value = show(+x); };
       upd();
-      i.oninput = () => {
+      const apply = val => {
         const rel = opt.tree ? captureRel(o) : null;
-        setPath(o, path, +i.value);
+        setPath(o, path, val);
         if (rel) applyRel(o, rel);
-        v.textContent = fmt(+i.value); onCh();
+        onCh();
       };
+      i.oninput = () => { apply(+i.value); nb.input.value = show(+i.value); };
       i.onchange = () => commit();
-      row.append(i, v);
+      nb.input.oninput = () => {
+        if (nb.input.value === '' || isNaN(+nb.input.value)) return;
+        const val = U.clamp(+nb.input.value / mul, opt.min, opt.max);
+        apply(val); i.value = val;
+      };
+      nb.input.onchange = () => { upd(); commit(); };
+      row.append(i, nb.wrap);
       live.push(upd);
     } else if (type === 'color') {
       i = el('input'); i.type = 'color'; i.value = getPath(o, path) || '#000000';
@@ -1020,6 +1031,15 @@
     if (opt.extra) row.appendChild(opt.extra);
     parent.appendChild(row);
     return row;
+  }
+
+  /* recuadro numérico junto a cada deslizador */
+  function numBox(unit, step) {
+    const wrap = el('span', 'numwrap');
+    const input = el('input', 'num'); input.type = 'number'; input.step = step || 1;
+    wrap.appendChild(input);
+    if (unit) wrap.appendChild(el('span', 'unit', unit));
+    return { wrap, input };
   }
 
   function button(label, fn, cls) { const b = el('button', cls || 'small', label); b.type = 'button'; b.onclick = fn; return b; }
@@ -1108,21 +1128,8 @@
   }
 
   /* ---------- la burbuja se adapta al texto ---------- */
-  const canFit = o => o.kind === 'bubble' && !o.lasso && !o.detected && o.shape !== 'custom';
-  function fitBubbleToText(o) {
-    const t = o.text;
-    if (!canFit(o) || !t || !t.content || !t.content.trim()) return false;
-    const w0 = o.w, h0 = o.h;
-    const fits = k => { const tmp = { ...o, w: w0 * k, h: h0 * k }; const lay = T.layout(tmp, S.body(tmp)); return lay && !lay.overflow; };
-    let lo = 0.02, hi = 1, guard = 0;
-    while (!fits(hi) && guard++ < 12) { lo = hi; hi *= 1.6; }
-    if (!fits(hi)) return false;
-    for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
-    const w = Math.max(40, Math.round(w0 * hi)), h = Math.max(40, Math.round(h0 * hi));
-    if (w === o.w && h === o.h) return false;
-    o.w = w; o.h = h;
-    return true;
-  }
+  const canFit = P.canFit;
+  const fitBubbleToText = o => P.fitText(o);
   function refit(o) { return !!(o && o.kind === 'bubble' && o.text && o.text.fit === 'grow' && fitBubbleToText(o)); }
   function swapOrientation(o) {
     if (o.kind !== 'bubble' || o.shape === 'custom') return;
@@ -1167,7 +1174,7 @@
       const srow = el('div', 'row');
       srow.appendChild(el('label', 'lbl', mode === 'auto' ? 'Tope (px)' : 'Tamaño (px)'));
       const si = el('input'); si.type = 'range'; si.min = 6; si.max = 300; si.step = 1;
-      const sv = el('input'); sv.type = 'number'; sv.min = 6; sv.max = 600; sv.style.width = '58px';
+      const sv = el('input', 'num'); sv.type = 'number'; sv.min = 6; sv.max = 600;
       const supd = () => { si.value = t.size; if (document.activeElement !== sv) sv.value = Math.round(t.size); };
       supd(); live.push(supd);
       const setSize = v => { t.size = U.clamp(+v || 6, 6, 600); refit(o); supd(); requestRender(); syncProps(); };
@@ -1177,7 +1184,7 @@
       b.appendChild(srow);
       if (mode === 'grow') b.appendChild(el('p', 'note', 'La burbuja crece o encoge para que el texto quepa con este tamaño y el margen elegido.'));
       else if (!canGrow && o.kind === 'bubble' && (o.lasso || o.detected)) b.appendChild(el('p', 'note', 'Esta zona tiene forma fija: el texto se ajusta dentro de ella.'));
-      ctl(b, o, 'Margen al borde', 'text.padding', 'range', { min: 0, max: 0.4, step: 0.005, fmt: x => Math.round(x * 100) + '%' });
+      ctl(b, o, 'Margen al borde', 'text.padding', 'range', { min: 0, max: 0.4, step: 0.005, mul: 100, unit: '%' });
       ctl(b, o, 'Color base', 'text.color', 'color', { after: refreshRTE });
     } else {
       ctl(b, o, 'Tamaño', 'text.size', 'range', { min: 20, max: 600 });
@@ -1192,7 +1199,7 @@
     if (!isSfx) {
       ctl(b, o, 'Alineación', 'text.align', 'select', { options: [['center', 'Centro'], ['left', 'Izquierda'], ['right', 'Derecha']] });
       const reset = button('0°', () => { o.text.rot = 0; requestRender(); commit(); syncProps(); });
-      ctl(b, o, 'Rotar texto', 'text.rot', 'range', { min: -180, max: 180, step: 0.5, fmt: degFmt, extra: reset });
+      ctl(b, o, 'Rotar texto', 'text.rot', 'range', { min: -180, max: 180, step: 0.5, unit: '°', extra: reset });
       b.appendChild(el('div', 'btnrow')).appendChild(button('Centrar texto', () => { o.text.ox = 0; o.text.oy = 0; requestRender(); commit(); }));
     }
   }
@@ -1229,11 +1236,14 @@
     const row = el('div', 'row');
     row.appendChild(el('label', 'lbl', 'Tamaño'));
     const i = el('input'); i.type = 'range'; i.min = 0; i.max = 200; i.step = 1;
-    const v = el('span', 'val');
-    const upd = () => { i.value = o.sizePct || 100; v.textContent = Math.round(o.sizePct || 100) + '%'; };
+    const nb = numBox('%', 1);
+    const v = nb.wrap;
+    const upd = () => { i.value = o.sizePct || 100; if (document.activeElement !== nb.input) nb.input.value = Math.round(o.sizePct || 100); };
     upd(); live.push(upd);
     i.oninput = () => { setSizePct(o, Math.max(5, +i.value)); upd(); requestRender(); syncProps(); };
     i.onchange = () => commit();
+    nb.input.oninput = () => { if (nb.input.value === '' || isNaN(+nb.input.value)) return; setSizePct(o, Math.max(5, +nb.input.value)); i.value = o.sizePct; requestRender(); syncProps(); };
+    nb.input.onchange = () => { upd(); commit(); };
     const reset = button('100%', () => { setSizePct(o, 100); upd(); requestRender(); syncProps(); commit(); });
     reset.title = 'Volver al tamaño original';
     row.append(i, v, reset);
@@ -1271,7 +1281,7 @@
       ctl(b, o, 'Forma', 'shape', 'select', { rebuild: true, options: [['oval', 'Óvalo'], ['cloud', 'Nube (pensamiento)'], ['burst', 'Picos (grito)'], ['wavy', 'Ondulada (miedo)'], ['electric', 'Eléctrica (radio)'], ['box', 'Caja'], ['dialog', 'Diálogo VN'], ['flash', 'Flash'], ['none', 'Sin burbuja']] });
     }
     const reset = button('0°', () => { const rel = captureRel(o); o.rot = 0; applyRel(o, rel); requestRender(); commit(); syncProps(); });
-    ctl(b, o, 'Rotar todo', 'rot', 'range', { min: -180, max: 180, step: 0.5, fmt: degFmt, extra: reset, tree: true });
+    ctl(b, o, 'Rotar todo', 'rot', 'range', { min: -180, max: 180, step: 0.5, unit: '°', extra: reset, tree: true });
     const wh = el('div', 'row');
     wh.appendChild(el('label', 'lbl', 'Ancho × alto'));
     const mkN = k => { const i = el('input'); i.type = 'number'; i.min = 20; const u = () => { if (document.activeElement !== i) i.value = Math.round(o[k]); }; u(); live.push(u); i.oninput = () => { if (i.value) { o[k] = Math.max(20, +i.value); requestRender(); } }; i.onchange = commit; return i; };
@@ -1414,9 +1424,9 @@
     sizeRow(b2, o);
     ctl(b2, o, 'Temblor letras', 'jitter', 'range', { min: 0, max: 1.5, step: 0.01 });
     ctl(b2, o, 'Curvar', 'bend', 'range', { min: -1, max: 1, step: 0.01 });
-    ctl(b2, o, 'Inclinar', 'skew', 'range', { min: -45, max: 45, step: 0.5, fmt: degFmt });
+    ctl(b2, o, 'Inclinar', 'skew', 'range', { min: -45, max: 45, step: 0.5, unit: '°' });
     const reset = button('0°', () => { o.rot = 0; requestRender(); commit(); syncProps(); });
-    ctl(b2, o, 'Rotación', 'rot', 'range', { min: -180, max: 180, step: 0.5, fmt: degFmt, extra: reset });
+    ctl(b2, o, 'Rotación', 'rot', 'range', { min: -180, max: 180, step: 0.5, unit: '°', extra: reset });
     ctl(b2, o, 'Espaciado', 'text.letterSpacing', 'range', { min: -20, max: 60, step: 0.5 });
     ctl(b2, o, 'Interlineado', 'text.lineHeight', 'range', { min: 0.6, max: 2, step: 0.01 });
     const adv = card(box, 'sfxshadow', '🌑 Sombra', false);
@@ -1849,10 +1859,12 @@
   $('btnLasso').onclick = () => setMode('lasso');
   $('btnFit').onclick = fit;
   $('btn100').onclick = zoom100;
-  $('detTol').oninput = () => { $('detTolV').textContent = $('detTol').value; };
+  $('detTol').oninput = () => { $('detTolV').value = $('detTol').value; };
+  $('detTolV').oninput = () => { const v = U.clamp(+$('detTolV').value || 4, 4, 120); $('detTol').value = v; };
   window.addEventListener('resize', requestRender);
 
   SB.fonts.onChange(() => {
+    state.doc.objects.forEach(o => refit(o));
     requestRender();
     clearTimeout(SB._galT);
     SB._galT = setTimeout(() => {

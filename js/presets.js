@@ -3,7 +3,7 @@ SB.presets = (() => {
   const U = SB.util;
 
   const TEXT = {
-    content: '', runs: null, font: 'Comic Neue', bold: true, italic: false, size: 64, auto: true,
+    content: '', runs: null, font: 'Comic Neue', bold: true, italic: false, size: 64, auto: false, fit: 'grow',
     color: '#111111', strokeColor: '#ffffff', strokeWidth: 0, lineHeight: 1.12,
     letterSpacing: 0, align: 'center', upper: false, rot: 0, ox: 0, oy: 0,
     padding: 0.1, balance: true,
@@ -155,10 +155,39 @@ SB.presets = (() => {
     if (sh.tail !== 'none') o.tails.push(defaultTail(sh.tail, b.w, b.h));
     if (b.shape === 'flash' && o.style.strokeStyle === 'none' && th.s.stroke) o.style.stroke = th.s.stroke;
     if (b.name) {
-      Object.assign(o, { name: b.name, nameSize: b.nameSize, nameFill: th.s.stroke && th.id !== 'clasico' ? th.s.stroke : '#e75480', nameColor: '#ffffff' });
+      Object.assign(o, { name: b.name, nameSize: b.nameSize, nameFill: th.s.stroke && th.id !== 'clasico' && !/^#f{3,6}$/i.test(th.s.stroke) ? th.s.stroke : '#e75480', nameColor: '#ffffff' });
       if (th.id === 'noche') o.style.fillOpacity = 0.88;
     }
+    fitNew(o);
     return o;
+  }
+
+  /* ---------- la burbuja se adapta al texto (modo por defecto) ---------- */
+  const canFit = o => o.kind === 'bubble' && !o.lasso && !o.detected && o.shape !== 'custom';
+  function fitText(o) {
+    const t = o.text;
+    if (!canFit(o) || !t || t.fit !== 'grow' || !t.content || !t.content.trim()) return false;
+    const T = SB.text, S = SB.shapes;
+    const wide = o.shape === 'dialog';              // los cuadros de diálogo solo cambian de alto
+    const w0 = o.w, h0 = o.h;
+    const dims = k => wide ? { w: w0, h: h0 * k } : { w: w0 * k, h: h0 * k };
+    const fits = k => { const tmp = { ...o, ...dims(k) }; const lay = T.layout(tmp, S.body(tmp)); return lay && !lay.overflow; };
+    let lo = 0.02, hi = 1, guard = 0;
+    while (!fits(hi) && guard++ < 12) { lo = hi; hi *= 1.6; }
+    if (!fits(hi)) return false;
+    for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    const d = dims(hi * 1.02);                    // un pelín de holgura para que no se salga al redondear
+    const w = Math.max(40, Math.ceil(d.w)), h = Math.max(wide ? 200 : 40, Math.ceil(d.h));
+    if (w === o.w && h === o.h) return false;
+    o.w = w; o.h = h;
+    return true;
+  }
+  /* al crear: ajustar y llevar las colas en proporción al nuevo tamaño */
+  function fitNew(o) {
+    const w0 = o.w, h0 = o.h;
+    if (!fitText(o)) return;
+    const kx = o.w / w0, ky = o.h / h0;
+    (o.tails || []).forEach(t => { t.tx = Math.round(t.tx * kx); t.ty = Math.round(t.ty * ky); t.width = Math.max(6, Math.round(t.width * Math.min(kx, ky))); });
   }
 
   function makeSfxFrom(k, c, x, y, seed) {
@@ -240,6 +269,7 @@ SB.presets = (() => {
       t.bend = Math.round(rnd(r, -0.5, 0.5) * 100) / 100;
       t.width = Math.round(rnd(r, 0.12, 0.3) * Math.min(o.w, o.h));
     }
+    fitNew(o);
     return o;
   }
 
@@ -362,11 +392,11 @@ SB.presets = (() => {
       id: U.uid(), kind: 'bubble', shape: 'custom', x, y, w, h, rot: 0, seed: 1,
       params: deepMerge(PARAMS, { poly, wobble: 0 }),
       style: deepMerge(STYLE, { fill, strokeStyle: 'none', strokeWidth: 0, bleed: 2 }),
-      text: deepMerge(TEXT, { content: 'Texto' }),
+      text: deepMerge(TEXT, { content: 'Texto', fit: 'auto', auto: true }),
       tails: [], detected: true,
     };
   }
 
   return { LIBRARY, CATS, BASICS, THEMES, SHAPES, SFX_KINDS, SFX_COLORS, TEXT, STYLE, PARAMS, find, make,
-           randomBubble, randomSfx, makeCustom, makeStyled, makeOno, defaultTail, deepMerge };
+           randomBubble, randomSfx, makeCustom, makeStyled, makeOno, fitText, canFit, defaultTail, deepMerge };
 })();

@@ -5,7 +5,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 
 *A browser-based editor for manga/comic speech bubbles, captions and sound effects. Spanish UI. Everything runs locally in your browser.*
 
-[![Versión](https://img.shields.io/badge/versión-1.7.0-ff7a59)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-1.8.0-ff7a59)](CHANGELOG.md)
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 [![Pruébala en línea](https://img.shields.io/badge/▶-Abrir%20en%20el%20navegador-9b5bff)](https://h-cf.github.io/SpeechBubbleTool/)
 
@@ -82,7 +82,7 @@ Haz clic en una de las **Básicas** (panel izquierdo), abre **📚 Biblioteca co
 | ◆ amarillo | Curva de la cola |
 | ● verde | Por dónde nace la cola (opción avanzada de cada cola) |
 
-En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño %** (0–200, botón 100 %), **Irregularidad** y **Variación**.
+Todos los deslizadores tienen al lado un recuadro para escribir el valor exacto. En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño %** (0–200, botón 100 %), **Irregularidad** y **Variación**.
 
 ![Colas](docs/img/07-colas.png)
 ![Variación](docs/img/08-variacion.png)
@@ -91,7 +91,7 @@ En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño
 **Tamaño texto** tiene tres modos:
 - **Automático**: el texto llena la burbuja; el deslizador es el tamaño máximo.
 - **Fijo**: el texto mide lo que marques en el deslizador (px).
-- **Fijo: la burbuja se adapta**: la burbuja crece o encoge sola para que el texto quepa (al escribir, al cambiar el tamaño, la fuente o el margen).
+- **Fijo: la burbuja se adapta** *(modo por defecto en burbujas y cuadros nuevos)*: la burbuja crece o encoge sola para que el texto quepa (al escribir, al cambiar el tamaño, la fuente o el margen). Si agrandas la burbuja con los tiradores, el texto crece con ella. Los cuadros de diálogo conservan su ancho y solo ajustan el alto.
 
 **Margen al borde** controla el espacio entre el texto y el contorno. El botón **↕ / ↔** junto a «Ancho × alto» pasa la burbuja de horizontal a vertical y viceversa.
 
@@ -184,4 +184,4 @@ Las fuentes se cargan desde [Google Fonts](https://fonts.google.com) y tienen su
 
 ---
 
-<p align="center"><sub>SpeechBubbleTool v1.7.0 · compartida por <b>Hiroto</b></sub></p>
+<p align="center"><sub>SpeechBubbleTool v1.8.0 · compartida por <b>Hiroto</b></sub></p>

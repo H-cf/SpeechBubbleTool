@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.8.0
+- Recuadro numérico junto a **todos los deslizadores** para escribir el valor exacto (también la tolerancia de detección).
+- **«Fijo: la burbuja se adapta»** es ahora el modo por defecto en burbujas y cuadros nuevos; los cuadros de diálogo solo ajustan el alto. Agrandar con los tiradores agranda el texto.
+- La placa del nombre del cuadro de diálogo ya no queda blanca sobre blanco en el tema Noche.
+
 ## 1.7.0
 - Deslizador de **tamaño de texto** con tres modos: automático, fijo y fijo con la **burbuja que se adapta al texto**.
 - **Margen al borde** visible en la sección de texto.
