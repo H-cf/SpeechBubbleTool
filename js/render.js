@@ -39,7 +39,7 @@ SB.render = (() => {
         for (const t of b.tails || []) {
           for (const tp of S.tail(b, t, body)) {
             if (t.type === 'line') lines.push({ pts: worldPts(b, tp), color: st.strokeStyle === 'none' ? (st.stroke || '#111') : st.stroke });
-            else items.push({ pts: worldPts(b, tp), st, b, sharp: t.type === 'zigzag' });
+            else items.push({ pts: worldPts(b, tp), st, b, tail: true, sharp: t.type === 'zigzag' });
           }
         }
       }
@@ -147,7 +147,9 @@ SB.render = (() => {
     const gap = B2.offset ?? 10;
     // distancia medida entre bordes: por fuera desde el borde exterior del primero; por dentro desde la línea de contorno
     const off = gap >= 0 ? w1 + gap + w2 / 2 : gap - w2 / 2;
-    const contours = offsetContours(items, members, cons, off);
+    // por dentro sigue solo el cuerpo (y conectores): no se mete en las colas
+    const src = off < 0 ? items.filter(it => !it.tail) : items;
+    const contours = offsetContours(src.length ? src : items, members, cons, off);
     g.save();
     g.lineJoin = 'round'; g.lineCap = B2.style === 'dashed' ? 'butt' : 'round';
     g.lineWidth = w2; g.strokeStyle = B2.color || st.stroke || '#111';

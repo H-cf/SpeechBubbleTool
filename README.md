@@ -5,7 +5,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 
 *A browser-based editor for manga/comic speech bubbles, captions and sound effects. Spanish UI. Everything runs locally in your browser.*
 
-[![Versión](https://img.shields.io/badge/versión-1.9.0-ff7a59)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-1.9.1-ff7a59)](CHANGELOG.md)
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 [![Pruébala en línea](https://img.shields.io/badge/▶-Abrir%20en%20el%20navegador-9b5bff)](https://h-cf.github.io/SpeechBubbleTool/)
 
@@ -85,7 +85,7 @@ Haz clic en una de las **Básicas** (panel izquierdo), abre **📚 Biblioteca co
 
 Todos los deslizadores tienen al lado un recuadro para escribir el valor exacto. En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño %** (0–200, botón 100 %), **Irregularidad** y **Variación**.
 
-**Cola negativa:** arrastra la punta naranja **dentro** de la burbuja (o elige «Negativa (recorte)» en el tipo de cola) y la cola recorta una cuña en la burbuja: ideal para quien habla desde fuera de la viñeta. «Ancho base» es la abertura y «Curva» curva sus lados.
+**Cola negativa:** arrastra la punta naranja **dentro** de la burbuja (o elige «Negativa (recorte)» en el tipo de cola) y la cola recorta una cuña en la burbuja: ideal para quien habla desde fuera de la viñeta. «Ancho base» es la abertura y «Curva» (o el rombo amarillo) curva la cuña entera hacia un lado.
 
 **Bordes:** el botón **＋** junto a «Tipo de borde» añade un **segundo borde** (sólido o discontinuo) con su color, grosor y **distancia**: negativa = por dentro, positiva = por fuera (el espacio entre ambos queda transparente). En los bordes discontinuos puedes ajustar el **largo de los trazos** y la **separación**.
 
@@ -191,4 +191,4 @@ Las fuentes se cargan desde [Google Fonts](https://fonts.google.com) y tienen su
 
 ---
 
-<p align="center"><sub>SpeechBubbleTool v1.9.0 · compartida por <b>Hiroto</b></sub></p>
+<p align="center"><sub>SpeechBubbleTool v1.9.1 · compartida por <b>Hiroto</b></sub></p>

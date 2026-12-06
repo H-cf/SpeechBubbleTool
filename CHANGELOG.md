@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.9.1
+- La **Curva** de la cola negativa ahora curva la cuña entera (antes la ensanchaba de forma rara); la cuña nunca se sale de la burbuja.
+- El **segundo borde por dentro** sigue solo el contorno de la burbuja y ya no se mete deformado en la zona de la cola.
+
 ## 1.9.0
 - **Cola negativa**: con la punta dentro de la burbuja, la cola recorta una cuña (personajes fuera de escena).
 - **Segundo borde** (botón ＋ junto al tipo de borde): sólido o discontinuo, color, grosor y distancia por dentro o por fuera; el espacio exterior entre bordes queda transparente. Sustituye al antiguo borde «Doble».

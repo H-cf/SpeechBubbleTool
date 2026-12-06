@@ -294,22 +294,20 @@ SB.shapes = (() => {
     let v = ncache.get(key);
     if (!v) {
       v = raw;
-      for (const t of notches) v = applyNotch(v, raw, t);
+      for (const t of notches) v = applyNotch(v, raw, t, o);
       ncache.set(key, v);
       if (ncache.size > 200) ncache.delete(ncache.keys().next().value);
     }
     return v;
   }
 
-  function applyNotch(poly, raw, t) {
+  /* La cuña sigue la misma línea central que una cola normal (borde → punta), curvada con «Curva»
+     y afinándose hacia la punta; luego se recorta del contorno. */
+  function applyNotch(poly, raw, t, o) {
     const n = poly.length;
-    const T = { x: t.tx, y: t.ty };
-    const custom = t.customBase && (t.bx || t.by);
-    let dx = custom ? t.bx : t.tx, dy = custom ? t.by : t.ty;
-    let L = Math.hypot(dx, dy);
-    if (L < 1) { dx = 0; dy = 1; L = 1; }
-    dx /= L; dy /= L;
-    // borde atravesado por el rayo centro → dirección
+    const g = tailGeom(o, t);
+    const { S, Q, T, dx, dy } = g;
+    // borde atravesado por el rayo centro → dirección de la abertura
     let best = -1, bt = 0;
     for (let i = 0; i < n; i++) {
       const a = poly[i], b = poly[(i + 1) % n];
@@ -323,7 +321,6 @@ SB.shapes = (() => {
     if (best < 0) return poly;
     const B = { x: dx * bt, y: dy * bt };
     const half = Math.max(4, (t.width || 50) / 2);
-    // avanzar por el contorno media abertura hacia cada lado
     const walk = (dir) => {
       let cur = B, idx = dir > 0 ? (best + 1) % n : best, rem = half, steps = 0;
       while (steps++ < n) {
@@ -336,21 +333,29 @@ SB.shapes = (() => {
     };
     const F = walk(1), Bk = walk(-1);
     if (!F || !Bk) return poly;
+    // lados de la cuña a partir de la línea central
+    const taper = t.taper ?? 1;
+    const N = 24;
+    const sideP = [], sideM = [];
+    for (let k = 1; k < N; k++) {
+      const tt = k / N;
+      const c = qAt(S, Q, T, tt), tg = qTan(S, Q, T, tt);
+      const hw = half * Math.pow(1 - tt, taper);
+      sideP.push({ x: c.x - tg.y * hw, y: c.y + tg.x * hw });
+      sideM.push({ x: c.x + tg.y * hw, y: c.y - tg.x * hw });
+    }
+    const tg0 = qTan(S, Q, T, 0);
+    const fOnPlus = (F.p.x - S.x) * -tg0.y + (F.p.y - S.y) * tg0.x > 0;
+    const sideF = fOnPlus ? sideP : sideM, sideB = fOnPlus ? sideM : sideP;
     const out = [F.p];
     for (let i = F.idx, k = 0; k < n; i = (i + 1) % n, k++) {
       out.push(poly[i]);
       if (i === Bk.idx) break;
     }
     out.push(Bk.p);
-    // lados de la cuña (P0 → punta → P1), curvados según «Curva»
-    const side = (A, C, sgn) => {
-      const len = Math.hypot(C.x - A.x, C.y - A.y) || 1;
-      const nx = -(C.y - A.y) / len, ny = (C.x - A.x) / len;
-      const Q = { x: (A.x + C.x) / 2 + nx * (t.bend || 0) * len * 0.5 * sgn, y: (A.y + C.y) / 2 + ny * (t.bend || 0) * len * 0.5 * sgn };
-      return quadPts(A, Q, C, 12);
-    };
-    out.push(...side(Bk.p, T, 1));
-    out.push(...side(T, F.p, 1).slice(0, -1));
+    // los lados nunca salen de la burbuja: se descartan los puntos que quedarían fuera
+    const inside = q => U.pointInPoly(q, raw);
+    out.push(...sideB.filter(inside), { x: T.x, y: T.y }, ...sideF.slice().reverse().filter(inside));
     return out;
   }
 
@@ -364,8 +369,10 @@ SB.shapes = (() => {
     const len0 = Math.hypot(bx, by) || 1;
     const dx = bx / len0, dy = by / len0;
     const rB = U.rayDist(bodyPts, dx, dy) || Math.min(o.w, o.h) / 2;
+    const notch = isNotch(o, t, bodyPts);
     let sf = t.type === 'line' ? 1 - (t.inset ?? 0.2) : 0.45;
     if (custom && t.type !== 'line') sf = 0.9;
+    if (notch) sf = 1;
     const S = { x: dx * rB * sf, y: dy * rB * sf };
     const B = { x: dx * rB, y: dy * rB };
     const L = Math.hypot(T.x - S.x, T.y - S.y) || 1;
@@ -374,7 +381,8 @@ SB.shapes = (() => {
     let Q, M0;
     if (custom) {
       // sale perpendicular al borde por el punto verde y luego curva hacia la punta
-      const C0 = { x: S.x + dx * L * 0.55, y: S.y + dy * L * 0.55 };
+      const sgn = notch ? -1 : 1;              // la cuña entra hacia el centro
+      const C0 = { x: S.x + sgn * dx * L * 0.55, y: S.y + sgn * dy * L * 0.55 };
       Q = { x: C0.x + nx * bend * L, y: C0.y + ny * bend * L };
       M0 = { x: 0.25 * S.x + 0.5 * C0.x + 0.25 * T.x, y: 0.25 * S.y + 0.5 * C0.y + 0.25 * T.y };
     } else {
