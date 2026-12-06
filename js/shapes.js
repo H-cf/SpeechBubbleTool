@@ -268,7 +268,8 @@ SB.shapes = (() => {
 
   /* Cache de cuerpo por firma de parámetros */
   const cache = new Map();
-  function body(o) {
+  /* forma base, sin recortes */
+  function rawBody(o) {
     const key = o.shape + '|' + o.w + '|' + o.h + '|' + o.seed + '|' + JSON.stringify(o.params);
     let v = cache.get(key);
     if (!v) {
@@ -280,8 +281,82 @@ SB.shapes = (() => {
     return v;
   }
 
+  /* cola negativa: una cola de punta cuya punta queda DENTRO de la burbuja recorta una cuña */
+  function isNotch(o, t, raw) {
+    return (t.type === 'point' || t.type === 'notch') && U.pointInPoly({ x: t.tx, y: t.ty }, raw || rawBody(o));
+  }
+  const ncache = new Map();
+  function body(o) {
+    const raw = rawBody(o);
+    const notches = (o.tails || []).filter(t => isNotch(o, t, raw));
+    if (!notches.length || o.shape === 'none') return raw;
+    const key = o.shape + '|' + o.w + '|' + o.h + '|' + o.seed + '|' + JSON.stringify(o.params) + '|' + JSON.stringify(notches);
+    let v = ncache.get(key);
+    if (!v) {
+      v = raw;
+      for (const t of notches) v = applyNotch(v, raw, t);
+      ncache.set(key, v);
+      if (ncache.size > 200) ncache.delete(ncache.keys().next().value);
+    }
+    return v;
+  }
+
+  function applyNotch(poly, raw, t) {
+    const n = poly.length;
+    const T = { x: t.tx, y: t.ty };
+    const custom = t.customBase && (t.bx || t.by);
+    let dx = custom ? t.bx : t.tx, dy = custom ? t.by : t.ty;
+    let L = Math.hypot(dx, dy);
+    if (L < 1) { dx = 0; dy = 1; L = 1; }
+    dx /= L; dy /= L;
+    // borde atravesado por el rayo centro → dirección
+    let best = -1, bt = 0;
+    for (let i = 0; i < n; i++) {
+      const a = poly[i], b = poly[(i + 1) % n];
+      const ex = b.x - a.x, ey = b.y - a.y;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const tt = (a.x * ey - a.y * ex) / den;
+      const u = (a.x * dy - a.y * dx) / den;
+      if (tt > 0 && u >= 0 && u <= 1 && tt > bt) { bt = tt; best = i; }
+    }
+    if (best < 0) return poly;
+    const B = { x: dx * bt, y: dy * bt };
+    const half = Math.max(4, (t.width || 50) / 2);
+    // avanzar por el contorno media abertura hacia cada lado
+    const walk = (dir) => {
+      let cur = B, idx = dir > 0 ? (best + 1) % n : best, rem = half, steps = 0;
+      while (steps++ < n) {
+        const v = poly[(idx + n) % n];
+        const d = Math.hypot(v.x - cur.x, v.y - cur.y);
+        if (d >= rem) return { p: { x: cur.x + (v.x - cur.x) * rem / d, y: cur.y + (v.y - cur.y) * rem / d }, idx: (idx + n) % n };
+        rem -= d; cur = v; idx += dir;
+      }
+      return null;
+    };
+    const F = walk(1), Bk = walk(-1);
+    if (!F || !Bk) return poly;
+    const out = [F.p];
+    for (let i = F.idx, k = 0; k < n; i = (i + 1) % n, k++) {
+      out.push(poly[i]);
+      if (i === Bk.idx) break;
+    }
+    out.push(Bk.p);
+    // lados de la cuña (P0 → punta → P1), curvados según «Curva»
+    const side = (A, C, sgn) => {
+      const len = Math.hypot(C.x - A.x, C.y - A.y) || 1;
+      const nx = -(C.y - A.y) / len, ny = (C.x - A.x) / len;
+      const Q = { x: (A.x + C.x) / 2 + nx * (t.bend || 0) * len * 0.5 * sgn, y: (A.y + C.y) / 2 + ny * (t.bend || 0) * len * 0.5 * sgn };
+      return quadPts(A, Q, C, 12);
+    };
+    out.push(...side(Bk.p, T, 1));
+    out.push(...side(T, F.p, 1).slice(0, -1));
+    return out;
+  }
+
   /* ---------- Colas ---------- */
   function tailGeom(o, t, bodyPts) {
+    bodyPts = rawBody(o);
     const T = { x: t.tx, y: t.ty };
     // dirección de nacimiento: hacia la punta, o el punto verde si el origen es personalizado
     const custom = t.customBase && (t.bx || t.by);
@@ -339,6 +414,7 @@ SB.shapes = (() => {
   /* Devuelve lista de polígonos (local) para una cola */
   function tail(o, t, bodyPts) {
     if (t.type === 'none') return [];
+    if (isNotch(o, t)) return [];          // cola negativa: se dibuja como recorte del cuerpo
     const g = tailGeom(o, t, bodyPts);
     const { S, Q, T } = g;
     const W = t.width || 50;
@@ -429,5 +505,5 @@ SB.shapes = (() => {
     return { poly: left.concat(right.reverse()), S, Q, T, mid: qAt(S, Q, T, 0.5) };
   }
 
-  return { body, tail, tailGeom, qAt, connector, flashLines, roundRect, circlePoly, makeNoise };
+  return { body, rawBody, isNotch, tail, tailGeom, qAt, connector, flashLines, roundRect, circlePoly, makeNoise };
 })();

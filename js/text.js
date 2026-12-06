@@ -143,12 +143,14 @@ SB.text = (() => {
 
   function layout(o, bodyPts) {
     const t = o.text;
-    const key = JSON.stringify([t, o.w, o.h, o.shape, o.seed, o.params]) + SB.fontsVersion;
+    const B2 = o.style && o.style.border2 && o.style.border2.on && (o.style.border2.offset ?? 10) < 0 ? o.style.border2 : null;
+    const key = JSON.stringify([t, o.w, o.h, o.shape, o.seed, o.params, B2, bodyPts.length]) + SB.fontsVersion;
     const c = cache.get(key);
     if (c) return c;
     const poly = textPoly(o, bodyPts);
     const toks = tokens(t);
-    const pad = (t.padding ?? 0.1) * Math.min(o.w, o.h);
+    // un segundo borde por dentro también cuenta como margen
+    const pad = (t.padding ?? 0.1) * Math.min(o.w, o.h) + (B2 ? -B2.offset + (B2.width || 2) : 0);
     const padH = pad, padV = pad * 0.8;
     let res = null;
     if (!toks.length) res = { size: t.size, lh: t.size, lines: [], space: 0 };

@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.9.0
+- **Cola negativa**: con la punta dentro de la burbuja, la cola recorta una cuña (personajes fuera de escena).
+- **Segundo borde** (botón ＋ junto al tipo de borde): sólido o discontinuo, color, grosor y distancia por dentro o por fuera; el espacio exterior entre bordes queda transparente. Sustituye al antiguo borde «Doble».
+- Control del **largo y la separación** de los trazos discontinuos.
+- **Relleno en degradado**: lineal, reflejado, radial y cónico, con varios colores y sus porcentajes.
+- Nuevos temas en la biblioteca: Halo discontinuo, Degradado atardecer y Degradado radial.
+
 ## 1.8.0
 - Recuadro numérico junto a **todos los deslizadores** para escribir el valor exacto (también la tolerancia de detección).
 - **«Fijo: la burbuja se adapta»** es ahora el modo por defecto en burbujas y cuadros nuevos; los cuadros de diálogo solo ajustan el alto. Agrandar con los tiradores agranda el texto.

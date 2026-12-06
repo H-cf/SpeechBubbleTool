@@ -384,7 +384,7 @@
 
   function endDrag() {
     if (state.mode === 'lasso' && !state.drag) { lassoUp(); return; }
-    if (state.drag && state.drag.type === 'resize') { const o = getObj(state.drag.id); if (o && refit(o)) { requestRender(); syncProps(); } }
+    if (state.drag && state.drag.type !== 'pan' && state.drag.type !== 'move' && state.drag.type !== 'rot') { const o = getObj(state.drag.id); if (o && refit(o)) { requestRender(); syncProps(); } }
     if (state.drag && state.drag.type !== 'pan') commit();
     state.drag = null;
   }
@@ -1250,6 +1250,100 @@
     parent.appendChild(row);
   }
 
+  /* valores iniciales de los trazos discontinuos */
+  function dashDefaults(st) {
+    const w = st.strokeWidth || 3;
+    if (st.strokeStyle === 'dashed') { if (!st.dashLen) st.dashLen = Math.round(w * 5); if (!st.dashGap) st.dashGap = Math.round(w * 3.5); }
+  }
+  function dashControls(parent, o, base) {
+    const st = getPath(o, base);
+    if (!st || st.style !== 'dashed' && st.strokeStyle !== 'dashed') return;
+    dashDefaults(st);
+    if (base === 'style.border2') { if (!st.dashLen) st.dashLen = 12; if (!st.dashGap) st.dashGap = 8; }
+    ctl(parent, o, 'Largo trazos', base + '.dashLen', 'range', { min: 1, max: 80, step: 0.5 });
+    ctl(parent, o, 'Separación', base + '.dashGap', 'range', { min: 1, max: 80, step: 0.5 });
+  }
+  function border2Card(parent, o) {
+    const B2 = o.style.border2;
+    const cardEl = el('div', 'tail-card');
+    const hd = el('div', 'row');
+    hd.appendChild(el('label', 'lbl', '2.º borde'));
+    const s = el('select');
+    [['solid', 'Sólido'], ['dashed', 'Discontinuo']].forEach(([v, t]) => { const op = el('option', null, t); op.value = v; s.appendChild(op); });
+    s.value = B2.style || 'solid';
+    s.onchange = () => { B2.style = s.value; requestRender(); commit(); buildProps(); };
+    hd.appendChild(s);
+    hd.appendChild(button('✕', () => { B2.on = false; requestRender(); commit(); buildProps(); }, 'small danger'));
+    cardEl.appendChild(hd);
+    ctl(cardEl, o, 'Color', 'style.border2.color', 'color');
+    ctl(cardEl, o, 'Grosor', 'style.border2.width', 'range', { min: 0.5, max: 24, step: 0.5 });
+    ctl(cardEl, o, 'Distancia', 'style.border2.offset', 'range', { min: -80, max: 120, step: 0.5, unit: 'px' });
+    cardEl.appendChild(el('p', 'note', 'Distancia negativa = por dentro de la burbuja; positiva = por fuera (el espacio entre ambos bordes queda transparente).'));
+    dashControls(cardEl, o, 'style.border2');
+    parent.appendChild(cardEl);
+  }
+  /* relleno sólido o en degradado */
+  function fillControls(parent, o) {
+    const st = o.style;
+    const type = st.fillType || 'solid';
+    const row = el('div', 'row');
+    row.appendChild(el('label', 'lbl', 'Relleno'));
+    const s = el('select');
+    [['solid', 'Color sólido'], ['linear', 'Degradado lineal'], ['reflect', 'Degradado reflejado'], ['radial', 'Degradado radial'], ['conic', 'Degradado cónico']].forEach(([v, t]) => { const op = el('option', null, t); op.value = v; s.appendChild(op); });
+    s.value = type;
+    s.onchange = () => {
+      st.fillType = s.value;
+      if (s.value !== 'solid' && !(st.grad && st.grad.stops && st.grad.stops.length)) {
+        st.grad = Object.assign({ angle: 90, cx: 50, cy: 50, radius: 100 }, st.grad || {}, { stops: [{ c: st.fill || '#ffffff', p: 0 }, { c: '#ffd6e7', p: 100 }] });
+      }
+      requestRender(); commit(); buildProps();
+    };
+    row.appendChild(s);
+    if (type === 'solid') {
+      const c = el('input'); c.type = 'color'; c.value = st.fill || '#ffffff';
+      c.oninput = () => { st.fill = c.value; requestRender(); };
+      c.onchange = () => commit();
+      row.appendChild(c);
+      parent.appendChild(row);
+      return;
+    }
+    parent.appendChild(row);
+    const G = st.grad;
+    const box = el('div', 'tail-card');
+    G.stops.forEach((q, i) => {
+      const r = el('div', 'row');
+      r.appendChild(el('label', 'lbl', 'Color ' + (i + 1)));
+      const c = el('input'); c.type = 'color'; c.value = q.c;
+      c.oninput = () => { q.c = c.value; if (i === 0) st.fill = c.value; requestRender(); };
+      c.onchange = () => commit();
+      const rg = el('input'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.step = 1; rg.value = q.p;
+      const nb = numBox('%', 1); nb.input.value = q.p;
+      rg.oninput = () => { q.p = +rg.value; nb.input.value = q.p; requestRender(); };
+      rg.onchange = () => commit();
+      nb.input.oninput = () => { if (nb.input.value === '') return; q.p = U.clamp(+nb.input.value, 0, 100); rg.value = q.p; requestRender(); };
+      nb.input.onchange = () => commit();
+      r.append(c, rg, nb.wrap);
+      if (G.stops.length > 2) r.appendChild(button('✕', () => { G.stops.splice(i, 1); requestRender(); commit(); buildProps(); }, 'small danger'));
+      box.appendChild(r);
+    });
+    const br = el('div', 'btnrow');
+    if (G.stops.length < 8) br.appendChild(button('＋ Color', () => {
+      const last = G.stops[G.stops.length - 1];
+      G.stops.push({ c: last ? last.c : '#ffffff', p: 100 });
+      if (last && last.p >= 100) last.p = 50;
+      requestRender(); commit(); buildProps();
+    }));
+    br.appendChild(button('⇄ Invertir', () => { G.stops.forEach(q => { q.p = 100 - q.p; }); requestRender(); commit(); buildProps(); }));
+    box.appendChild(br);
+    if (type === 'linear' || type === 'reflect' || type === 'conic') ctl(box, o, 'Ángulo', 'style.grad.angle', 'range', { min: 0, max: 360, step: 1, unit: '°' });
+    if (type === 'radial' || type === 'conic') {
+      ctl(box, o, 'Centro X', 'style.grad.cx', 'range', { min: -50, max: 150, step: 1, unit: '%' });
+      ctl(box, o, 'Centro Y', 'style.grad.cy', 'range', { min: -50, max: 150, step: 1, unit: '%' });
+    }
+    if (type === 'radial') ctl(box, o, 'Radio', 'style.grad.radius', 'range', { min: 5, max: 250, step: 1, unit: '%' });
+    parent.appendChild(box);
+  }
+
   function buildBubbleProps(box, o) {
     const head = el('div', 'p-head');
     const par = getObj(o.parent);
@@ -1304,16 +1398,29 @@
     }
     if (o.lasso) b.appendChild(el('p', 'note', 'Zona dibujada con el lazo: siempre transparente y sin borde. Solo sirve para colocar el texto dentro de la forma; se ve con línea discontinua morada en el editor, pero no al exportar.'));
     if (o.shape !== 'none' && !o.lasso) {
-      ctl(b, o, 'Relleno', 'style.fill', 'color');
+      if (o.detected) ctl(b, o, 'Relleno', 'style.fill', 'color');
+      else fillControls(b, o);
       ctl(b, o, 'Opacidad relleno', 'style.fillOpacity', 'range', { min: 0, max: 1, step: 0.01 });
+      const bopts = [['solid', 'Sólido'], ['dashed', 'Discontinuo'], ['none', 'Sin borde']];
+      if (o.style.strokeStyle === 'double') bopts.push(['double', 'Doble (versión anterior)']);
       if (o.detected) {
         ctl(b, o, 'Expandir borrado', 'style.bleed', 'range', { min: 0, max: 12, step: 0.5 });
-        ctl(b, o, 'Borde', 'style.strokeStyle', 'select', { rebuild: true, options: [['none', 'Sin borde (usar el de la imagen)'], ['solid', 'Sólido'], ['dashed', 'Discontinuo'], ['double', 'Doble']] });
-        if (o.style.strokeStyle !== 'none') { ctl(b, o, 'Color borde', 'style.stroke', 'color'); ctl(b, o, 'Grosor', 'style.strokeWidth', 'range', { min: 0, max: 24, step: 0.5 }); }
+        ctl(b, o, 'Borde', 'style.strokeStyle', 'select', { rebuild: true, after: () => dashDefaults(o.style), options: [['none', 'Sin borde (usar el de la imagen)'], ['solid', 'Sólido'], ['dashed', 'Discontinuo']] });
+        if (o.style.strokeStyle !== 'none') { ctl(b, o, 'Color borde', 'style.stroke', 'color'); ctl(b, o, 'Grosor', 'style.strokeWidth', 'range', { min: 0, max: 24, step: 0.5 }); dashControls(b, o, 'style'); }
       } else {
         ctl(b, o, 'Borde', 'style.stroke', 'color');
         ctl(b, o, 'Grosor', 'style.strokeWidth', 'range', { min: 0, max: 24, step: 0.5 });
-        ctl(b, o, 'Tipo de borde', 'style.strokeStyle', 'select', { options: [['solid', 'Sólido'], ['dashed', 'Discontinuo'], ['double', 'Doble'], ['none', 'Sin borde']] });
+        const trow = ctl(b, o, 'Tipo de borde', 'style.strokeStyle', 'select', { rebuild: true, after: () => dashDefaults(o.style), options: bopts });
+        if (!(o.style.border2 && o.style.border2.on)) {
+          const plus = button('＋', () => {
+            o.style.border2 = Object.assign({ style: 'dashed', color: o.style.stroke || '#111111', width: Math.max(1.5, (o.style.strokeWidth || 3) * 0.75), offset: 10, dashLen: 12, dashGap: 8 }, o.style.border2 || {}, { on: true });
+            requestRender(); commit(); buildProps();
+          });
+          plus.title = 'Añadir un segundo borde (por dentro o por fuera)';
+          trow.appendChild(plus);
+        }
+        dashControls(b, o, 'style');
+        if (o.style.border2 && o.style.border2.on) border2Card(b, o);
         ctl(b, o, 'Irregularidad', 'params.wobble', 'range', { min: 0, max: 1.5, step: 0.01 });
         if (['cloud', 'burst', 'wavy', 'electric'].includes(o.shape)) {
           const lab = { cloud: 'Variación lóbulos', burst: 'Variación picos', wavy: 'Variación ondas', electric: 'Variación dientes' }[o.shape];
@@ -1341,8 +1448,15 @@
         const hd = el('div', 'row');
         hd.appendChild(el('label', 'lbl', 'Cola ' + (i + 1)));
         const s = el('select');
-        [['point', 'Punta'], ['line', 'Línea a mano'], ['zigzag', 'Zigzag'], ['dots', 'Burbujitas'], ['none', 'Oculta']].forEach(([v, tx]) => { const op = el('option', null, tx); op.value = v; s.appendChild(op); });
-        s.value = t.type; s.onchange = () => { t.type = s.value; requestRender(); commit(); buildProps(); };
+        [['point', 'Punta'], ['notch', 'Negativa (recorte)'], ['line', 'Línea a mano'], ['zigzag', 'Zigzag'], ['dots', 'Burbujitas'], ['none', 'Oculta']].forEach(([v, tx]) => { const op = el('option', null, tx); op.value = v; s.appendChild(op); });
+        s.value = t.type; s.onchange = () => {
+          t.type = s.value;
+          if (t.type === 'notch' && !S.isNotch(o, t)) {
+            // llevar la punta hacia dentro para que se vea el recorte
+            const g = S.tailGeom(o, t, S.body(o));
+            t.tx = Math.round(g.B.x * 0.4); t.ty = Math.round(g.B.y * 0.4);
+            if (!t.width || t.width < 30) t.width = Math.round(Math.min(o.w, o.h) * 0.3);
+          } requestRender(); commit(); buildProps(); };
         hd.appendChild(s);
         hd.appendChild(button('✕', () => { o.tails.splice(i, 1); commit(); buildProps(); requestRender(); }, 'small danger'));
         cardEl.appendChild(hd);
@@ -1355,7 +1469,8 @@
         if (t.type === 'point' || t.type === 'zigzag' || t.type === 'line') ctl(cardEl, t, 'Afinado', 'taper', 'range', { min: 0.3, max: 3, step: 0.05 });
         if (t.type === 'zigzag') ctl(cardEl, t, 'Quiebres', 'zigs', 'range', { min: 2, max: 12 });
         if (t.type === 'dots') ctl(cardEl, t, 'Burbujitas', 'dots', 'range', { min: 2, max: 8 });
-        ctl(cardEl, t, 'Curva', 'bend', 'range', { min: -1.5, max: 1.5, step: 0.01 });
+        ctl(cardEl, t, 'Curva', 'bend', 'range', { min: -1.5, max: 1.5, step: 0.01, after: () => refit(o) });
+        if (S.isNotch(o, t)) cardEl.appendChild(el('p', 'note', 'Cola negativa: la punta está dentro de la burbuja y recorta una cuña (ideal para personajes fuera de escena). «Ancho base» es la abertura en el borde. Saca la punta fuera para volver a una cola normal.'));
         const adv = el('details', 'sub');
         adv.open = !!t.customBase;
         adv.appendChild(el('summary', null, 'Avanzado: origen de la cola'));

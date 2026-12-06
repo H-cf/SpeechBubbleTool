@@ -5,7 +5,7 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 
 *A browser-based editor for manga/comic speech bubbles, captions and sound effects. Spanish UI. Everything runs locally in your browser.*
 
-[![Versión](https://img.shields.io/badge/versión-1.8.0-ff7a59)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-1.9.0-ff7a59)](CHANGELOG.md)
 [![Licencia: GPL v3](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 [![Pruébala en línea](https://img.shields.io/badge/▶-Abrir%20en%20el%20navegador-9b5bff)](https://h-cf.github.io/SpeechBubbleTool/)
 
@@ -21,7 +21,8 @@ Funciona en el navegador, sin instalar nada y sin subir tus imágenes a ningún 
 - **Tamaño de texto con deslizador** en tres modos: automático (llena la burbuja), fijo, o fijo con **la burbuja adaptándose al texto**; **margen al borde** ajustable y cambio rápido **horizontal ↔ vertical**.
 - **Texto que se ajusta a la forma** de la burbuja, con **rotación independiente**: rotas la burbuja entera o solo el texto dentro de ella.
 - **Estilo por palabra**: color, negrita, cursiva o tamaño en una sola palabra. **Emojis** y **~270 kaomojis** por categoría.
-- **Colas** arrastrables: punta, línea a mano, zigzag o burbujitas, con curva y origen personalizable.
+- **Colas** arrastrables: punta, línea a mano, zigzag o burbujitas, con curva y origen personalizable, y **cola negativa** (recorte en cuña) para personajes fuera de escena.
+- **Bordes y rellenos**: borde sólido o discontinuo (largo y separación de trazos), **segundo borde** por dentro o por fuera a la distancia que quieras, y **relleno en degradado** lineal, reflejado, radial o cónico con varios colores.
 - **Burbujas padre e hijas**: se fusionan en un solo contorno y las hijas siguen al padre al moverlo o rotarlo.
 - **Lazo ✏️**: dibuja a mano (o por puntos) la zona interior de un cuadro o burbuja de la imagen y el texto se ajusta a esa forma, con fondo siempre transparente.
 - **Detecta burbujas que ya vienen en la imagen** (por ejemplo, generadas con IA): borra su interior y ajusta tu texto a su borde.
@@ -83,6 +84,12 @@ Haz clic en una de las **Básicas** (panel izquierdo), abre **📚 Biblioteca co
 | ● verde | Por dónde nace la cola (opción avanzada de cada cola) |
 
 Todos los deslizadores tienen al lado un recuadro para escribir el valor exacto. En el panel derecho tienes la forma, los colores, el borde, el control **Tamaño %** (0–200, botón 100 %), **Irregularidad** y **Variación**.
+
+**Cola negativa:** arrastra la punta naranja **dentro** de la burbuja (o elige «Negativa (recorte)» en el tipo de cola) y la cola recorta una cuña en la burbuja: ideal para quien habla desde fuera de la viñeta. «Ancho base» es la abertura y «Curva» curva sus lados.
+
+**Bordes:** el botón **＋** junto a «Tipo de borde» añade un **segundo borde** (sólido o discontinuo) con su color, grosor y **distancia**: negativa = por dentro, positiva = por fuera (el espacio entre ambos queda transparente). En los bordes discontinuos puedes ajustar el **largo de los trazos** y la **separación**.
+
+**Relleno:** color sólido o degradado **lineal, reflejado, radial o cónico**, con hasta 8 colores y el porcentaje exacto donde cambia cada uno, ángulo, centro y radio.
 
 ![Colas](docs/img/07-colas.png)
 ![Variación](docs/img/08-variacion.png)
@@ -184,4 +191,4 @@ Las fuentes se cargan desde [Google Fonts](https://fonts.google.com) y tienen su
 
 ---
 
-<p align="center"><sub>SpeechBubbleTool v1.8.0 · compartida por <b>Hiroto</b></sub></p>
+<p align="center"><sub>SpeechBubbleTool v1.9.0 · compartida por <b>Hiroto</b></sub></p>

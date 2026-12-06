@@ -38,7 +38,7 @@ SB.presets = (() => {
     { id: 'frio', label: 'Temblor de frío', cat: 'Emoción', b: { shape: 'wavy', w: 440, h: 300, params: { waves: 60, waveAmp: 0.2, wobble: 0.3 }, style: { strokeWidth: 2.5 } }, tail: 'point', text: 'Q-qué frío…' },
     { id: 'radio', label: 'Radio / robot', cat: 'Tecnológica', b: { shape: 'electric', w: 460, h: 280 }, tail: 'point', text: 'TRANSMISIÓN RECIBIDA', t: { font: 'Rubik Mono One', bold: false, upper: true } },
     { id: 'electrica', label: 'Descarga', cat: 'Tecnológica', b: { shape: 'electric', w: 470, h: 300, params: { jags: 20, jagAmp: 1.2, wobble: 1, squareness: 0.2 } }, tail: 'zigzag', text: '¡¡BZZT!!', t: LOUD },
-    { id: 'pantalla', label: 'Pantalla', cat: 'Tecnológica', b: { shape: 'box', w: 480, h: 260, params: { corner: 0.06, wobble: 0 }, style: { strokeStyle: 'double', strokeWidth: 2 } }, tail: 'point', text: '> Sistema en línea_', t: { font: 'Rubik Mono One', bold: false } },
+    { id: 'pantalla', label: 'Pantalla', cat: 'Tecnológica', b: { shape: 'box', w: 480, h: 260, params: { corner: 0.06, wobble: 0 }, style: { strokeWidth: 2.5, border2: { on: true, style: 'solid', color: '#111111', width: 2, offset: -7 } } }, tail: 'point', text: '> Sistema en línea_', t: { font: 'Rubik Mono One', bold: false } },
     { id: 'flash', label: 'Flash', cat: 'Flash', b: { shape: 'flash', w: 420, h: 300, style: { strokeStyle: 'none' } }, tail: 'none', text: '¡¿EH?!', t: LOUD },
     { id: 'flash-denso', label: 'Flash intenso', cat: 'Flash', b: { shape: 'flash', w: 420, h: 300, params: { flashLines: 140, flashLen: 0.9, flashWeight: 0.7 }, style: { strokeStyle: 'none' } }, tail: 'none', text: '¡¿QUÉ?!', t: LOUD },
     { id: 'flash-borde', label: 'Flash con borde', cat: 'Flash', b: { shape: 'flash', w: 420, h: 300, params: { flashLines: 50, flashLen: 0.4 }, style: { strokeWidth: 3 } }, tail: 'point', text: '¡Lo sabía!' },
@@ -55,7 +55,10 @@ SB.presets = (() => {
     { id: 'tinta', label: 'Tinta gruesa', s: { strokeWidth: 8 }, t: {} },
     { id: 'fino', label: 'Trazo fino', s: { strokeWidth: 2 }, t: {} },
     { id: 'susurro', label: 'Susurro', s: { strokeStyle: 'dashed', strokeWidth: 2.5, stroke: '#555555' }, t: { italic: true, color: '#444444' } },
-    { id: 'doble', label: 'Doble borde', s: { strokeStyle: 'double', strokeWidth: 2.2 }, t: {} },
+    { id: 'doble', label: 'Doble borde', s: { strokeWidth: 3, border2: { on: true, style: 'solid', color: '#111111', width: 2, offset: -8 } }, t: {} },
+    { id: 'halo', label: 'Halo discontinuo', s: { strokeWidth: 3, border2: { on: true, style: 'dashed', color: '#111111', width: 2.5, offset: 10, dashLen: 12, dashGap: 9 } }, t: {} },
+    { id: 'atardecer', label: 'Degradado atardecer', s: { fillType: 'linear', grad: { angle: 90, stops: [{ c: '#fff4d6', p: 0 }, { c: '#ffc2d6', p: 100 }] }, stroke: '#7a2f4f', strokeWidth: 4 }, t: { color: '#4a1430' } },
+    { id: 'aurora', label: 'Degradado radial', s: { fillType: 'radial', grad: { cx: 50, cy: 45, radius: 100, stops: [{ c: '#ffffff', p: 0 }, { c: '#dff3ff', p: 55 }, { c: '#b9dcff', p: 100 }] }, stroke: '#1f4e8c', strokeWidth: 3 }, t: { color: '#123a6b' } },
     { id: 'pop', label: 'Pop art', s: { fill: '#fffbe6', strokeWidth: 5, shadow: true, shadowAlpha: 1, shadowX: 10, shadowY: 10 }, t: {} },
     { id: 'sombra', label: 'Sombra suave', s: { shadow: true, shadowAlpha: 0.3, shadowX: 8, shadowY: 12 }, t: {} },
     { id: 'noche', label: 'Noche', s: { fill: '#1b1b2a', stroke: '#ffffff', strokeWidth: 3 }, t: { color: '#ffffff' } },
@@ -241,7 +244,9 @@ SB.presets = (() => {
         ? { fill: hsl(h, 45, 14), stroke: hsl(h, 85, 70), strokeWidth: Math.round(rnd(r, 2, 6)) }
         : { fill: hsl(h, rnd(r, 55, 95), rnd(r, 88, 96)), stroke: hsl(h, rnd(r, 50, 80), rnd(r, 18, 40)), strokeWidth: Math.round(rnd(r, 2, 7)) },
         t: { color: dark ? hsl(h, 80, 85) : hsl(h, 70, 18) } };
-      if (r() < 0.25) th.s.strokeStyle = pick(['dashed', 'double'], r);
+      if (r() < 0.2) { th.s.strokeStyle = 'dashed'; }
+      if (r() < 0.2) th.s.border2 = { on: true, style: pick(['solid', 'dashed'], r), color: th.s.stroke, width: Math.round(rnd(r, 1.5, 4) * 2) / 2, offset: Math.round(rnd(r, -10, 14)), dashLen: Math.round(rnd(r, 6, 16)), dashGap: Math.round(rnd(r, 4, 12)) };
+      if (r() < 0.3) { const h2 = (h + Math.round(rnd(r, 20, 90))) % 360; th.s.fillType = pick(['linear', 'radial', 'reflect'], r); th.s.grad = { angle: Math.round(rnd(r, 0, 180)), cx: 50, cy: 50, radius: 100, stops: [{ c: th.s.fill, p: 0 }, { c: hsl(h2, dark ? 45 : 80, dark ? 22 : 86), p: 100 }] }; }
       if (r() < 0.25) Object.assign(th.s, { shadow: true, shadowColor: hsl(h, 60, 20), shadowAlpha: rnd(r, 0.3, 1), shadowX: Math.round(rnd(r, -12, 12)), shadowY: Math.round(rnd(r, 4, 14)) });
       if (r() < 0.15) th.s.fillOpacity = Math.round(rnd(r, 0.5, 0.9) * 100) / 100;
     }

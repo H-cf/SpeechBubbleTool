@@ -35,11 +35,11 @@ SB.render = (() => {
       const body = S.body(b);
       const st = b.style;
       if (b.shape !== 'none' && !b.lasso) {
-        items.push({ pts: worldPts(b, body), st, sharp: sharpShape(b) });
+        items.push({ pts: worldPts(b, body), st, b, sharp: sharpShape(b) || (b.tails || []).some(t => S.isNotch(b, t)) });
         for (const t of b.tails || []) {
           for (const tp of S.tail(b, t, body)) {
             if (t.type === 'line') lines.push({ pts: worldPts(b, tp), color: st.strokeStyle === 'none' ? (st.stroke || '#111') : st.stroke });
-            else items.push({ pts: worldPts(b, tp), st, sharp: t.type === 'zigzag' });
+            else items.push({ pts: worldPts(b, tp), st, b, sharp: t.type === 'zigzag' });
           }
         }
       }
@@ -51,7 +51,7 @@ SB.render = (() => {
     for (const c of cons) {
       const A = byId[c.a], B = byId[c.b];
       const g = S.connector(c, A, B);
-      items.push({ pts: g.poly, st: A.style, sharp: false });
+      items.push({ pts: g.poly, st: A.style, b: A, sharp: false });
     }
     return { items, decor, plates, lines };
   }
@@ -61,8 +61,99 @@ SB.render = (() => {
     if (st.strokeStyle === 'none' || w <= 0) return [];
     if (st.strokeStyle === 'double') return [
       { w: w * 7, c: st.stroke }, { w: w * 4.4, c: st.fill }, { w: w * 2, c: st.stroke }];
-    if (st.strokeStyle === 'dashed') return [{ w: w * 2, c: st.stroke, dash: [w * 5, w * 3.5] }];
+    if (st.strokeStyle === 'dashed') return [{ w: w * 2, c: st.stroke, dash: [st.dashLen || w * 5, st.dashGap || w * 3.5] }];
     return [{ w: w * 2, c: st.stroke }];
+  }
+
+  /* ---------- relleno en degradado ---------- */
+  function fillFor(g, it) {
+    const st = it.st, b = it.b;
+    const type = st.fillType || 'solid';
+    if (type === 'solid' || !b || !st.grad || !(st.grad.stops || []).length) return st.fill;
+    const G = st.grad;
+    let stops = G.stops.slice().sort((p, q) => p.p - q.p);
+    let gr;
+    if (type === 'linear' || type === 'reflect') {
+      const a = (G.angle ?? 90) * U.DEG;
+      const ext = Math.abs(b.w / 2 * Math.cos(a)) + Math.abs(b.h / 2 * Math.sin(a));
+      const d = U.rot(Math.cos(a), Math.sin(a), b.rot || 0);
+      gr = g.createLinearGradient(b.x - d.x * ext, b.y - d.y * ext, b.x + d.x * ext, b.y + d.y * ext);
+      if (type === 'reflect') stops = stops.map(q => ({ c: q.c, p: q.p / 2 })).concat(stops.slice().reverse().map(q => ({ c: q.c, p: 100 - q.p / 2 })));
+    } else {
+      const c = U.toWorld(b, { x: ((G.cx ?? 50) - 50) / 100 * b.w, y: ((G.cy ?? 50) - 50) / 100 * b.h });
+      if (type === 'conic' && g.createConicGradient) gr = g.createConicGradient(((G.angle ?? 0) - 90 + (b.rot || 0)) * U.DEG, c.x, c.y);
+      else gr = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, Math.max(1, Math.hypot(b.w / 2, b.h / 2) * (G.radius ?? 100) / 100));
+    }
+    stops.forEach(q => { try { gr.addColorStop(U.clamp(q.p, 0, 100) / 100, q.c); } catch (e) {} });
+    return gr;
+  }
+
+  /* ---------- segundo borde: contorno desplazado del grupo (rasterizado y retrazado) ---------- */
+  const offCache = new Map();
+  function offsetContours(items, members, cons, off) {
+    const key = JSON.stringify([members.map(b => [b.x, b.y, b.w, b.h, b.rot, b.seed, b.shape, b.params, b.tails]), cons.map(c => [c.a, c.b, c.width, c.pinch, c.bend, c.style]), off]);
+    let v = offCache.get(key);
+    if (v) return v;
+    const all = []; items.forEach(it => it.pts.forEach(p => all.push(p)));
+    const bb = U.bounds(all);
+    const m = Math.max(0, off) + 6;
+    const W0 = bb.w + m * 2, H0 = bb.h + m * 2;
+    const sc = Math.min(2, 900 / Math.max(W0, H0, 1));
+    const W = Math.ceil(W0 * sc) + 2, H = Math.ceil(H0 * sc) + 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.setTransform(sc, 0, 0, sc, (m - bb.x0) * sc + 1, (m - bb.y0) * sc + 1);
+    g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round';
+    const paths = items.map(it => U.pathFrom(it.pts));
+    paths.forEach(p => g.fill(p));
+    if (off > 0) { g.lineWidth = off * 2; paths.forEach(p => g.stroke(p)); }
+    else if (off < 0) { g.globalCompositeOperation = 'destination-out'; g.lineWidth = -off * 2; paths.forEach(p => g.stroke(p)); }
+    const data = g.getImageData(0, 0, W, H).data;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] > 127 ? 1 : 0;
+    // cada pieza separada da su propio contorno
+    const lab = new Int32Array(W * H); let n = 0; const comps = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || lab[i]) continue;
+      n++; const st = [i]; lab[i] = n; let cnt = 0;
+      while (st.length) {
+        const j = st.pop(); cnt++; const x = j % W;
+        if (x > 0 && mask[j - 1] && !lab[j - 1]) { lab[j - 1] = n; st.push(j - 1); }
+        if (x < W - 1 && mask[j + 1] && !lab[j + 1]) { lab[j + 1] = n; st.push(j + 1); }
+        if (j >= W && mask[j - W] && !lab[j - W]) { lab[j - W] = n; st.push(j - W); }
+        if (j + W < mask.length && mask[j + W] && !lab[j + W]) { lab[j + W] = n; st.push(j + W); }
+      }
+      if (cnt > 30) comps.push(n);
+    }
+    v = [];
+    for (const id of comps) {
+      const mk = new Uint8Array(W * H);
+      for (let i = 0; i < mk.length; i++) mk[i] = lab[i] === id ? 1 : 0;
+      const ct = SB.detect.trace(mk, W, H);
+      if (ct.length < 6) continue;
+      v.push(SB.detect.rdpClosed(ct, 0.6).map(q => ({ x: (q.x + 0.5 - 1) / sc - m + bb.x0, y: (q.y + 0.5 - 1) / sc - m + bb.y0 })));
+    }
+    offCache.set(key, v);
+    if (offCache.size > 120) offCache.delete(offCache.keys().next().value);
+    return v;
+  }
+
+  function drawBorder2(g, items, members, cons) {
+    const owner = members.find(b => b.style && b.style.border2 && b.style.border2.on && !b.lasso);
+    if (!owner) return;
+    const st = owner.style, B2 = st.border2;
+    const w1 = st.strokeStyle === 'none' ? 0 : (st.strokeWidth || 0);
+    const w2 = Math.max(0.5, B2.width || 2);
+    const gap = B2.offset ?? 10;
+    // distancia medida entre bordes: por fuera desde el borde exterior del primero; por dentro desde la línea de contorno
+    const off = gap >= 0 ? w1 + gap + w2 / 2 : gap - w2 / 2;
+    const contours = offsetContours(items, members, cons, off);
+    g.save();
+    g.lineJoin = 'round'; g.lineCap = B2.style === 'dashed' ? 'butt' : 'round';
+    g.lineWidth = w2; g.strokeStyle = B2.color || st.stroke || '#111';
+    if (B2.style === 'dashed') g.setLineDash([B2.dashLen || w2 * 4, B2.dashGap || w2 * 3]);
+    contours.forEach(ct => g.stroke(U.pathFrom(ct)));
+    g.restore();
   }
 
   function drawGroup(ctx, members, cons, byId) {
@@ -118,8 +209,9 @@ SB.render = (() => {
     //    se pinta una sola vez: nada se transparenta por detrás.
     const fillItem = (h, it, i) => {
       const st = it.st;
-      if ((st.bleed || 0) > 0) { h.save(); h.lineJoin = 'round'; h.lineWidth = st.bleed * 2; h.strokeStyle = st.fill; h.stroke(paths[i]); h.restore(); }
-      h.fillStyle = st.fill;
+      const fs = fillFor(h, it);
+      if ((st.bleed || 0) > 0) { h.save(); h.lineJoin = 'round'; h.lineWidth = st.bleed * 2; h.strokeStyle = fs; h.stroke(paths[i]); h.restore(); }
+      h.fillStyle = fs;
       h.fill(paths[i]);
     };
     if (needLayer) {
@@ -140,6 +232,9 @@ SB.render = (() => {
 
     // 3b) colas de trazo a mano: van encima del relleno y cruzan el borde
     for (const l of lines) { g.fillStyle = l.color; g.fill(U.pathFrom(l.pts)); }
+
+    // 3c) segundo borde (por dentro o por fuera, el espacio entre ambos queda transparente)
+    if (items.length) drawBorder2(g, items, members, cons);
 
     // 4) placas de nombre (cuadro de diálogo)
     for (const b of plates) drawPlate(g, b);
@@ -254,6 +349,7 @@ SB.render = (() => {
         const st = o.style;
         const w = st.strokeStyle === 'double' ? st.strokeWidth * 3.5 : st.strokeWidth || 0;
         margin = Math.max(margin, w + (st.bleed || 0) + 4 + (st.shadow ? Math.max(Math.abs(st.shadowX || 0), Math.abs(st.shadowY || 0)) : 0));
+        if (st.border2 && st.border2.on && (st.border2.offset ?? 10) > 0) margin = Math.max(margin, (st.strokeWidth || 0) + st.border2.offset + (st.border2.width || 2) + 6);
         if (o.text && o.text.content) {
           const lay = T.layout(o, body);
           if (lay.overflow) lay.lines.forEach(ln => {
